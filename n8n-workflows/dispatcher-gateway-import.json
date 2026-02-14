@@ -1,0 +1,187 @@
+{
+  "name": "Dispatcher Mental - Telegram Gateway",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ]
+      },
+      "id": "telegram-trigger-node",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "telegram-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message.from.id }}",
+              "value2": "8339818254"
+            }
+          ]
+        }
+      },
+      "id": "filtre-autorisation-node",
+      "name": "Filtre Autorisation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message;\n\n// Détection du domaine via commande\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n} else if (text === '/synthese') {\n  // Commande spéciale pour forcer la synthèse\n  return {\n    json: {\n      command: 'synthese',\n      userId: message.from.id.toString(),\n      chatId: message.chat.id\n    }\n  };\n}\n\nreturn {\n  json: {\n    message: text,\n    userId: message.from.id.toString(),\n    timestamp: new Date(message.date * 1000).toISOString(),\n    domain: domain,\n    chatId: message.chat.id\n  }\n};"
+      },
+      "id": "prepare-payload-node",
+      "name": "Prepare Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dispatcher-core:3100/dispatch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "call-dispatcher-node",
+      "name": "Call Dispatcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        850,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.reply }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "send-response-node",
+      "name": "Send Response",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1050,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "⛔ Accès non autorisé.",
+        "additionalFields": {}
+      },
+      "id": "refus-acces-node",
+      "name": "Refus Accès",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        650,
+        400
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filtre Autorisation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtre Autorisation": {
+      "main": [
+        [
+          {
+            "node": "Prepare Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refus Accès",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Payload": {
+      "main": [
+        [
+          {
+            "node": "Call Dispatcher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dispatcher-n8n"
+  },
+  "id": "dispatcher-telegram-gateway",
+  "tags": []
+}

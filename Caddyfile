@@ -1,0 +1,28 @@
+nicolascarlatine.duckdns.org {
+    # Reverse proxy vers n8n avec en-têtes corrects
+    reverse_proxy dispatcher-n8n:5678 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+    }
+
+    # WebSocket support (nécessaire pour n8n)
+    @websockets {
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    reverse_proxy @websockets dispatcher-n8n:5678 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Logs pour le debugging
+    log {
+        output file /var/log/caddy/access.log
+        level INFO
+    }
+}

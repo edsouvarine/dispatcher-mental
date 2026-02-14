@@ -1,0 +1,48 @@
+{
+  "name": "🤖 Telegram Bot - Dispatcher",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telegram-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "id": "webhook-1",
+      "name": "Telegram Webhook",
+      "webhookId": "telegram-dispatcher-webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"method\": \"sendMessage\", \"chat_id\": $json.body.message.chat.id, \"text\": \"👋 Bonjour \" & $json.body.message.from.first_name & \"!\\n\\n✅ Message reçu :\\n\\\"\" & $json.body.message.text & \"\\\"\\n\\n🥐 Transmis à l'équipe !\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [550, 300],
+      "id": "respond-1",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "Telegram Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

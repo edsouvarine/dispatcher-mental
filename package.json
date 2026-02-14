@@ -1,0 +1,35 @@
+{
+  "name": "dispatcher-mental",
+  "version": "2.0.0",
+  "description": "Assistant personnel intelligent avec routing pro/perso",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.24.3",
+    "@azure/msal-node": "^2.6.4",
+    "airtable": "^0.12.2",
+    "better-sqlite3": "^9.4.3",
+    "dayjs": "^1.11.10",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "googleapis": "^133.0.0",
+    "node-fetch": "^3.3.2",
+    "zod": "^4.3.6"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/express": "^5.0.6",
+    "@types/node": "^25.2.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

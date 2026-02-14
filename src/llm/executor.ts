@@ -1,0 +1,259 @@
+import { callLLM } from './client.js';
+import { CONFIG } from '../config/index.js';
+import { addReminder } from '../db/reminders.js';
+import { createTask, createNote } from '../connectors/airtable.js';
+import { createOutlookEvent, createOutlookDraft } from '../connectors/msgraph-calendar.js';
+import { createGoogleEvent } from '../connectors/google-calendar.js';
+import { createGmailDraft } from '../connectors/google-mail.js';
+import { sendTelegramMessage } from '../telegram/sender.js';
+import { resolveDate } from '../utils/dates.js';
+import dayjs from 'dayjs';
+
+export async function executeToolCalls(response, userId) {
+  const actions = [];
+  const textParts = [];
+  
+  for (const block of response.content) {
+    if (block.type === 'text') {
+      textParts.push(block.text);
+    }
+    
+    if (block.type === 'tool_use') {
+      console.log(JSON.stringify({
+        level: 'info',
+        event: 'tool_execution',
+        tool: block.name,
+        params: block.input
+      }));
+      
+      try {
+        const result = await executeSingleTool(block.name, block.input, userId);
+        actions.push({
+          tool: block.name,
+          params: block.input,
+          result: result
+        });
+      } catch (err) {
+        console.error(JSON.stringify({
+          level: 'error',
+          event: 'tool_error',
+          tool: block.name,
+          error: err.message
+        }));
+        
+        actions.push({
+          tool: block.name,
+          params: block.input,
+          result: { success: false, error: err.message }
+        });
+      }
+    }
+  }
+  
+  return {
+    reply: textParts.join('\n') || '✅ Actions traitées',
+    actions
+  };
+}
+
+async function executeSingleTool(toolName, params, userId) {
+  switch (toolName) {
+    case 'create_task':
+      return await executeCreateTask(params);
+      
+    case 'create_event':
+      return await executeCreateEvent(params);
+      
+    case 'draft_email':
+      return await executeDraftEmail(params);
+      
+    case 'save_note':
+      return await executeSaveNote(params);
+      
+    case 'link_to_project':
+      return await executeLinkToProject(params);
+      
+    case 'set_reminder':
+      return await executeSetReminder(params, userId);
+      
+    case 'ask_clarification':
+      return await executeAskClarification(params);
+      
+    default:
+      throw new Error(`Tool inconnu: ${toolName}`);
+  }
+}
+
+async function executeCreateTask(params) {
+  // Si Airtable configuré, créer vraiment
+  if (CONFIG.airtableApiKey && CONFIG.airtableBaseId) {
+    const result = await createTask({
+      title: params.title,
+      project: params.project,
+      priority: params.priority,
+      due_date: params.due_date,
+      domain: params.domain || 'pro'
+    });
+    return { success: true, ...result, service: 'airtable' };
+  }
+  
+  // Sinon mock
+  console.log(`[MOCK] create_task: ${params.title} (${params.domain})`);
+  return { success: true, mock: true, title: params.title };
+}
+
+async function executeCreateEvent(params) {
+  const startDate = resolveDate(`${params.date} ${params.time || '10:00'}`);
+  const duration = params.duration_minutes || 30;
+  const endDate = dayjs(startDate).add(duration, 'minute').toISOString();
+  
+  if (params.domain === 'pro') {
+    // Outlook Calendar
+    if (CONFIG.msGraphClientId) {
+      const result = await createOutlookEvent({
+        title: params.title,
+        start: startDate,
+        end: endDate,
+        type: params.type,
+        reminderMinutes: 15
+      });
+      return { success: true, ...result, calendar: 'outlook' };
+    }
+    console.log(`[MOCK] Outlook event: ${params.title}`);
+    return { success: true, mock: true, calendar: 'outlook_mock' };
+  } else {
+    // Google Calendar
+    if (CONFIG.googleRefreshToken) {
+      const result = await createGoogleEvent({
+        title: params.title,
+        start: startDate,
+        end: endDate,
+        type: params.type,
+        reminderMinutes: 15
+      });
+      return { success: true, ...result, calendar: 'google' };
+    }
+    console.log(`[MOCK] Google Calendar event: ${params.title}`);
+    return { success: true, mock: true, calendar: 'google_mock' };
+  }
+}
+
+async function executeDraftEmail(params) {
+  let emailBody = params.body_instructions;
+  
+  // Si les instructions sont détaillées → appeler Sonnet pour rédaction
+  if (params.body_instructions && params.body_instructions.length > 10) {
+    try {
+      const redactionResponse = await callLLM(
+        `Rédige un mail professionnel court et cordial en français.
+Destinataire : ${params.to}
+Objet : ${params.subject}
+Instructions : ${params.body_instructions}
+Contexte : Nico gère une cuisine collective.
+Retourne UNIQUEMENT le texte du mail, sans objet ni signature.`,
+        '',
+        {
+          model: CONFIG.redactionModel,
+          maxTokens: 512,
+          tools: [],
+          systemPrompt: 'Tu es un assistant de rédaction. Réponds uniquement avec le texte demandé.'
+        }
+      );
+      
+      const textBlock = redactionResponse.content.find(b => b.type === 'text');
+      if (textBlock) {
+        emailBody = textBlock.text;
+      }
+    } catch (err) {
+      console.warn('[ROUTING] Sonnet call failed, using raw instructions:', err.message);
+    }
+  }
+  
+  if (params.domain === 'pro') {
+    // Outlook
+    if (CONFIG.msGraphClientId) {
+      const result = await createOutlookDraft({
+        to: params.to,
+        subject: params.subject,
+        body: emailBody,
+        importance: params.urgency
+      });
+      return { success: true, ...result, service: 'outlook' };
+    }
+    console.log(`[MOCK] Outlook draft to ${params.to}: ${params.subject}`);
+    return { success: true, mock: true, service: 'outlook_mock' };
+  } else {
+    // Gmail
+    if (CONFIG.googleRefreshToken) {
+      const result = await createGmailDraft({
+        to: params.to,
+        subject: params.subject,
+        body: emailBody
+      });
+      return { success: true, ...result, service: 'gmail' };
+    }
+    console.log(`[MOCK] Gmail draft to ${params.to}: ${params.subject}`);
+    return { success: true, mock: true, service: 'gmail_mock' };
+  }
+}
+
+async function executeSaveNote(params) {
+  if (CONFIG.airtableApiKey && CONFIG.airtableBaseId) {
+    const result = await createNote({
+      content: params.content,
+      category: params.category,
+      domain: params.domain || 'pro',
+      linked_project: params.linked_project
+    });
+    return { success: true, ...result, service: 'airtable' };
+  }
+  
+  console.log(`[MOCK] save_note: ${params.content.substring(0, 50)}...`);
+  return { success: true, mock: true };
+}
+
+async function executeLinkToProject(params) {
+  // Sauvegarder comme note avec le lien
+  if (CONFIG.airtableApiKey) {
+    const result = await createNote({
+      content: `Lien: ${params.item_description} → ${params.project_name} (${params.relationship || 'lié'})`,
+      category: 'reference',
+      domain: 'pro',
+      linked_project: params.project_name
+    });
+    return { success: true, ...result, service: 'airtable' };
+  }
+  
+  console.log(`[MOCK] link_to_project: ${params.item_description} → ${params.project_name}`);
+  return { success: true, mock: true };
+}
+
+async function executeSetReminder(params, userId) {
+  const triggerAt = resolveDate(params.when);
+  
+  addReminder({
+    userId: userId,
+    message: params.message,
+    triggerAt: triggerAt,
+    context: params.context || null,
+    fragmentId: null
+  });
+  
+  return { 
+    success: true, 
+    triggerAt,
+    formatted: dayjs(triggerAt).format('DD/MM/YYYY HH:mm')
+  };
+}
+
+async function executeAskClarification(params) {
+  // Envoyer la question sur Telegram
+  let text = `❓ ${params.question}`;
+  if (params.options && params.options.length > 0) {
+    text += '\n\nOptions :\n' + params.options.map((o, i) => `${i + 1}. ${o}`).join('\n');
+  }
+  
+  await sendTelegramMessage(text);
+  
+  return { success: true, sent: true };
+}

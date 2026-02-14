@@ -1,0 +1,77 @@
+services:
+  dispatcher-core:
+    build: .
+    container_name: dispatcher-mental
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dispatcher-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: dispatcher-n8n
+    expose:
+      - "5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=dispatcher123
+      - WEBHOOK_URL=https://nicolascarlatine.duckdns.org/
+      - N8N_HOST=nicolascarlatine.duckdns.org
+      - N8N_PROTOCOL=https
+      - N8N_TRUST_PROXY=true
+      - N8N_SECURE_COOKIE=false
+      - N8N_PUSH_BACKEND=websocket
+      - N8N_PORT=5678
+      - N8N_LISTEN_ADDRESS=0.0.0.0
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
+      - N8N_EDITOR_BASE_URL=https://nicolascarlatine.duckdns.org
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+    networks:
+      dispatcher-network:
+        ipv4_address: 172.20.0.10
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:latest
+    container_name: dispatcher-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    networks:
+      - dispatcher-network
+    restart: unless-stopped
+    depends_on:
+      - n8n
+
+networks:
+  dispatcher-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  n8n_data:
+  caddy_data:
+  caddy_config:
+  caddy_logs:

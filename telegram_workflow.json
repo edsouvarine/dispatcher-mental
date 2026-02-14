@@ -1,0 +1,46 @@
+{
+  "name": "🤖 Telegram Bot - Dispatcher",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "id": "telegram-trigger-1",
+      "name": "Telegram Trigger",
+      "webhookId": "telegram-dispatcher-webhook-v1"
+    },
+    {
+      "parameters": {
+        "chatId": "8339818254",
+        "text": "👋 Bonjour {{ $json.message.from.first_name }} !\n\n✅ Message bien reçu :\n\"{{ $json.message.text }}\"\n\n🥐 Je transmets à l'équipe !",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [550, 300],
+      "id": "send-response-1",
+      "name": "Send Response"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

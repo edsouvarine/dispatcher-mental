@@ -1,0 +1,80 @@
+import Database from 'better-sqlite3';
+import { CONFIG } from '../config/index.js';
+import path from 'path';
+
+let db = null;
+
+export function initDatabase() {
+  if (db) return db;
+  
+  const dbPath = path.join(CONFIG.dataDir, 'dispatcher.db');
+  
+  db = new Database(dbPath);
+  
+  // Activer les clés étrangères
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  
+  // Créer les tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS fragments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      message_text TEXT NOT NULL,
+      parsed_intent TEXT,
+      actions_taken TEXT,
+      domain TEXT CHECK(domain IN ('pro','perso','ambiguous')),
+      linked_project TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    
+    CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      domain TEXT CHECK(domain IN ('pro','perso')),
+      status TEXT DEFAULT 'actif',
+      description TEXT,
+      keywords TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    
+    CREATE TABLE IF NOT EXISTS reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      message TEXT NOT NULL,
+      trigger_at DATETIME NOT NULL,
+      context TEXT,
+      fragment_id INTEGER REFERENCES fragments(id),
+      sent BOOLEAN DEFAULT FALSE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_fragments_recent ON fragments(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_fragments_project ON fragments(linked_project);
+    CREATE INDEX IF NOT EXISTS idx_reminders_pending ON reminders(trigger_at) WHERE sent = FALSE;
+  `);
+  
+  // Pré-remplir les projets actifs
+  const insertProject = db.prepare(`
+    INSERT OR IGNORE INTO projects (name, domain, description, keywords) VALUES (?, ?, ?, ?)
+  `);
+  
+  insertProject.run('Portage repas', 'pro', 'Service de portage quotidien', JSON.stringify(['portage','livraison','bénéficiaires']));
+  insertProject.run('Restauration scolaire', 'pro', 'Cantine scolaire', JSON.stringify(['scolaire','école','cantine','enfants']));
+  insertProject.run('Mutualia', 'pro', 'Projets avec Fondation Mutualia', JSON.stringify(['mutualia','fondation','évaluation']));
+  
+  console.log(JSON.stringify({
+    level: 'info',
+    event: 'database_initialized',
+    path: dbPath
+  }));
+  
+  return db;
+}
+
+export function getDb() {
+  if (!db) {
+    throw new Error('Database not initialized. Call initDatabase() first.');
+  }
+  return db;
+}

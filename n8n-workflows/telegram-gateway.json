@@ -1,0 +1,155 @@
+{
+  "name": "Dispatcher Mental - Telegram Gateway",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"]
+      },
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "telegram-webhook",
+      "credentials": {
+        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message;\n\n// Détection du domaine via commande\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n}\n\n// Nettoyage des autres commandes\ntext = text.replace(/^\\/(start|help|status|rappels|synthese)\\s*/, '');\n\nreturn {\n  json: {\n    id: message.message_id.toString(),\n    text: text,\n    from: message.from.id.toString(),\n    timestamp: message.date * 1000,\n    domain: domain,\n    metadata: {\n      chatId: message.chat.id,\n      username: message.from.username,\n      firstName: message.from.first_name,\n      originalText: message.text\n    }\n  }\n};"
+      },
+      "name": "Prepare Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dispatcher:3100/webhook/telegram",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify($json) }}"
+      },
+      "name": "Call Dispatcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "name": "Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Prepare Payload').item.json.metadata.chatId }}",
+        "text": "✅ Traitement terminé",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "name": "Send Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1050, 200],
+      "credentials": {
+        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Prepare Payload').item.json.metadata.chatId }}",
+        "text": "❌ Une erreur est survenue lors du traitement.",
+        "additionalFields": {}
+      },
+      "name": "Send Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1050, 400],
+      "credentials": {
+        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Payload": {
+      "main": [
+        [
+          {
+            "node": "Call Dispatcher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success?": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}
