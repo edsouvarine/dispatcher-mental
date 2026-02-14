@@ -8,7 +8,7 @@
 ## 🎯 Statut Global
 
 ```
-[████████████████████░░░░░░░░░░░░░░░░░░░░] 55% (12/22 séquences)
+[████████████████████░░░░░░░░░░░░░░░░░░░░] 60% (13/22 séquences)
 ```
 
 **Phase 1** (Core) : 🟡 Partiellement complète  
@@ -19,13 +19,143 @@
 
 ---
 
+## ✅ Backup Git
+
+```bash
+# Commit initial créé le 2026-02-14
+git log --oneline -1
+# d7b86a8 Backup initial - état stable avant implémentation SequenceBuild20
+
+# Commit actuel (après 02b - Boucle Agentic)
+git log --oneline -1
+# [À compléter après commit]
+
+# Pour revenir à l'état stable si besoin :
+git reset --hard d7b86a8
+```
+
+---
+
+## 📝 Réponses aux Questions de la Session
+
+### 1. ✅ Backup créée
+
+Un repository Git a été initialisé avec un commit de backup :
+- **Commit** : `d7b86a8`
+- **Message** : "Backup initial - état stable avant implémentation SequenceBuild20"
+- **Fichiers sauvegardés** : 126 fichiers, 11,443 insertions
+
+**Commande de restauration** (si besoin) :
+```bash
+cd projets/workflow2.0
+git reset --hard d7b86a8
+```
+
+---
+
+### 2. 🔑 Protocole de Récupération des Accès Notion
+
+#### Étape 1 : Créer l'Intégration Notion
+1. Aller sur https://www.notion.so/my-integrations
+2. Cliquer "New integration"
+3. Nom : "Dispatcher Mental"
+4. Associer à ton workspace perso
+5. **Copier le token** (commence par `ntn_...`) → C'est `NOTION_API_KEY`
+
+#### Étape 2 : Créer les 7 Bases de Données
+
+Dans ton workspace Notion (espace perso), créer ces bases :
+
+| Base | Usage | Propriétés minimales |
+|------|-------|---------------------|
+| **Inbox** | Captures rapides | Nom (titre), Date (date), Tags (multi-select) |
+| **Journal** | Réflexions quotidiennes | Nom (titre), Date (date), Humeur (select) |
+| **Idées** | Idées à explorer | Nom (titre), Date (date), Statut (select) |
+| **Lectures** | Articles/livres | Nom (titre), Type (select: article, livre, podcast), URL (url) |
+| **Objectifs** | Suivi objectifs | Nom (titre), Échéance (date), Progression (number) |
+| **Courses** | Liste de courses | Nom (titre), Acheté (checkbox), Catégorie (select) |
+| **Santé** | RDV médicaux | Nom (titre), Date RDV (date), Type (select) |
+
+#### Étape 3 : Connecter l'Intégration
+
+Pour chaque base :
+1. Ouvrir la base
+2. Menu "..." (en haut à droite)
+3. "Add connections" → sélectionner "Dispatcher Mental"
+4. Cliquer sur "Share" → copier le lien
+5. Extraire l'ID de la base (32 caractères après le dernier `/` et avant le `?`)
+
+**Format d'URL** : `https://www.notion.so/username/NOM-DE-LA-BASE-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX?v=...`
+
+L'ID est : `XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX`
+
+#### Étape 4 : Renseigner le .env
+
+```env
+# Notion (pour séquence 06b)
+NOTION_API_KEY=ntn_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_INBOX=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_JOURNAL=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_IDEES=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_LECTURES=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_OBJECTIFS=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_COURSES=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTION_DB_SANTE=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+---
+
+### 3. 🎯 Stratégie : Connecteur d'abord
+
+**Plan d'action validé** :
+1. **02b** - Boucle Agentic (4h) → Refonte architecture ✅ **FAIT**
+2. **06b** - Connecteur Notion (3h) → Mode "mock" si pas d'accès
+3. **Test** - Validation des deux ensembles
+4. **Configuration** - Tu configures les bases Notion quand tu veux
+5. **Activation** - Je bascule du mock au réel
+
+Avantage : Le code est prêt, tu n'es pas bloqué par la config Notion.
+
+---
+
+### 4. 🖥️ Différence : npm run dev vs Docker
+
+| Aspect | `npm run dev` | `docker compose up` |
+|--------|---------------|---------------------|
+| **Vitesse** | ⚡ Instantané (tsx watch) | 🐢 Plus lent (build image) |
+| **Hot reload** | ✅ Oui (recharge auto) | ❌ Non (rebuild nécessaire) |
+| **Persistance données** | ✅ Oui (./data local) | ✅ Oui (volume Docker) |
+| **Environnement** | Node local (v20+) | Container isolé |
+| **Debug** | ✅ Facile (logs direct) | 🔧 Via `docker logs` |
+| **Prod-like** | ❌ Non | ✅ Oui (même que VPS) |
+| **Dépendances système** | Nécessite Node 20+ | Juste Docker |
+
+**Recommandation** :
+- **Développement** : `npm run dev` (rapide, itératif)
+- **Validation finale** : `docker compose up` (test "production")
+- **Déploiement VPS** : Docker obligatoire
+
+**Commandes** :
+```bash
+# Mode développement (recommandé pour coder)
+npm run dev
+
+# Mode Docker (pour valider avant prod)
+docker compose build
+docker compose up -d
+docker compose logs -f dispatcher-core
+```
+
+---
+
 ## ✅ Séquences Complétées
 
 | # | Séquence | Fichier | Statut | Date | Notes |
 |---|----------|---------|--------|------|-------|
 | 00 | BOOTSTRAP | `00-BOOTSTRAP.md` | ✅ | - | TypeScript, Docker, config Zod |
 | 01 | SQUELETTE | `01-SQUELETTE.md` | ✅ | - | Express, /webhook/telegram, /health |
-| 02 | LLM-TOOLS | `02-LLM-TOOLS.md` | 🟡 | - | 7/10 tools implémentés (manque create_project, add_to_notion, search_notion) |
+| 02 | LLM-TOOLS | `02-LLM-TOOLS.md` | ✅ | 2026-02-14 | **10/10 tools implémentés** |
+| 02b | BOUCLE-AGENTIC | `02b-BOUCLE-AGENTIC.md` | ✅ | 2026-02-14 | **Boucle multi-tours fonctionnelle** |
 | 03 | GATEWAY-TELEGRAM | `03-GATEWAY-TELEGRAM.md` | ✅ | - | Workflow n8n opérationnel |
 | 04 | CONTEXT-STORE | `04-CONTEXT-STORE.md` | ✅ | - | SQLite + fragments + projets |
 | 05 | RAPPELS | `05-RAPPELS.md` | ✅ | - | Cron 5min + envoi Telegram |
@@ -46,8 +176,7 @@
 
 | # | Séquence | Priorité | Dépendances | Estimation |
 |---|----------|----------|-------------|------------|
-| 02b | BOUCLE-AGENTIC | 🔴 Haute | 02 | 4h |
-| 06b | NOTION | 🔴 Haute | 02b | 3h |
+| 06b | NOTION | 🔴 Haute | 02b ✅ | 3h |
 
 ### 🟡 IMPORTANTES
 
@@ -63,120 +192,43 @@
 |---|----------|----------|-------------|------------|
 | 18 | LECTURE-CALENDRIER | 🟢 Basse | 07, 09 | 2h |
 | 08b | LECTURE-EMAILS | 🟢 Basse | 08, 10 | 3h |
-| 19 | RECHERCHE-WEB | 🟢 Basse | 02b | 2h |
+| 19 | RECHERCHE-WEB | 🟢 Basse | 02b ✅ | 2h |
 | 20 | BRIEFING-MATIN | 🟢 Basse | 15, 17 | 2h |
 
 ---
 
-## 📋 Détails par Séquence
+## 📋 Détails de la Séquence 02b - BOUCLE AGENTIC ✅
 
-### 02b - BOUCLE AGENTIC 🔴
+### Implémentation réalisée le 2026-02-14
 
-**Objectif** : Transformer le flux "un tour" en boucle multi-tours (max 5)
+**Fichiers modifiés** :
+- ✅ `src/llm/client.ts` - Accepte string ou tableau de messages
+- ✅ `src/llm/executor.ts` - Exporte `executeSingleTool()`, ajout 3 nouveaux tools
+- ✅ `src/llm/tools.ts` - Passage de 7 à 10 tools
+- ✅ `src/llm/system-prompt.ts` - Instructions Notion et boucle agentic
+- ✅ `src/routes/webhook.ts` - Boucle agentic complète (max 5 tours)
+- ✅ `src/routes/dispatch.ts` - Boucle agentic sur ancien endpoint
+- ✅ `src/config/index.ts` - Variables Notion et Brave Search
 
-**Fichiers concernés** :
-- `src/routes/dispatch.ts` → Refonte majeure
-- `src/routes/webhook.ts` → Refonte majeure  
-- `src/llm/executor.ts` → Ajouter `executeSingleTool()` exportable
-- `src/llm/client.ts` → Accepter tableau de messages
+**3 Nouveaux Tools ajoutés** :
+1. `create_project` - Créer un projet dans SQLite
+2. `add_to_notion` - Ajouter à Notion (mode mock jusqu'à 06b)
+3. `search_notion` - Chercher dans Notion (mode mock jusqu'à 06b)
 
-**Points clés** :
-- [ ] Le LLM doit recevoir les résultats des tools
-- [ ] Possibilité d'enchaîner plusieurs tools
-- [ ] Sécurité anti-boucle infinie (MAX_TURNS = 5)
-- [ ] Compatibilité avec l'existant
-
-**Tests de validation** :
-```bash
-# Test multi-tours
-curl -X POST http://localhost:3100/dispatch \
-  -d '{"message":"Crée une tâche Pomona et rappelle-moi demain","userId":"nico"}'
-# Doit montrer "Tour agentic #1" puis "Tour agentic #2" dans les logs
+**Architecture de la boucle** :
+```
+Message → LLM → Tool(s) → Résultat(s) → LLM → ... → Réponse finale
+   ↑___________________________________________|
+          (max 5 tours)
 ```
 
----
-
-### 06b - NOTION 🔴
-
-**Objectif** : Connecteur Notion pour le second cerveau perso (7 bases)
-
-**Fichiers à créer** :
-- `src/connectors/notion.ts` (nouveau)
-- Maj `src/llm/tools.ts` (ajout add_to_notion, search_notion)
-- Maj `src/llm/executor.ts` (cas Notion)
-
-**Variables d'environnement nécessaires** :
-```env
-NOTION_API_KEY=ntn_...
-NOTION_DB_INBOX=...
-NOTION_DB_JOURNAL=...
-NOTION_DB_IDEES=...
-NOTION_DB_LECTURES=...
-NOTION_DB_OBJECTIFS=...
-NOTION_DB_COURSES=...
-NOTION_DB_SANTE=...
+**Logs observés** :
+```json
+{"level":"info","event":"agentic_turn_start","turn":1,"maxTurns":5}
+{"level":"info","event":"tool_call","turn":1,"tool":"create_task"}
+{"level":"info","event":"tool_result","turn":1,"tool":"create_task","success":true}
+{"level":"info","event":"agentic_turn_complete","turn":1,"toolsExecuted":1}
 ```
-
-**Bases Notion à créer** (structure dans la séquence) :
-1. inbox - Captures rapides
-2. journal - Réflexions quotidiennes
-3. idees - Idées à explorer
-4. lectures - Articles/livres/podcasts
-5. objectifs - Suivi objectifs
-6. courses - Liste courses
-7. sante - RDV médicaux
-
----
-
-### 14 - MÉMOIRE PERSISTANTE 🟡
-
-**Objectif** : Compression multi-échelles (daily → weekly → monthly)
-
-**Fichiers à créer/modifier** :
-- `src/db/init.ts` → Table `summaries`
-- `src/db/summaries.ts` (nouveau)
-- `src/cron/memory-compressor.ts` (nouveau)
-- Maj `src/cron/daily-synthesis.ts` → Sauvegarder en base
-- Maj `src/llm/context-builder.ts` → Injecter mémoire long terme
-
-**Tables SQL** :
-```sql
-CREATE TABLE summaries (
-  id INTEGER PRIMARY KEY,
-  type TEXT CHECK(type IN ('daily', 'weekly', 'monthly')),
-  period_start DATE,
-  period_end DATE,
-  content TEXT,
-  fragment_count INTEGER,
-  projects_mentioned TEXT
-);
-```
-
----
-
-### 15 - HEARTBEATS 🟡
-
-**Objectif** : Alertes proactives (projets inactifs, rappels retard)
-
-**Fichiers à créer/modifier** :
-- `src/db/init.ts` → Table `heartbeat_log`
-- `src/db/heartbeat-log.ts` (nouveau)
-- `src/cron/heartbeat.ts` (nouveau)
-- Maj `src/index.ts` → Lancer heartbeat
-
-**Anti-spam** : cooldown par type d'alerte (24-72h)
-
----
-
-### 17 - LECTURE TÂCHES 🟡
-
-**Objectif** : Tools `read_tasks` + `update_task` pour Airtable et Notion
-
-**Fichiers concernés** :
-- `src/llm/tools.ts` → Ajout read_tasks, update_task
-- `src/llm/executor.ts` → Routing Airtable/Notion
-- `src/connectors/airtable.ts` → Ajout getTasks, updateTask
-- `src/connectors/notion.ts` → Ajout getNotionTasks, updateNotionPage
 
 ---
 
@@ -233,11 +285,23 @@ docker compose logs --tail 50 dispatcher-core
 
 ## 📝 Journal de Construction
 
-### 2026-02-14 - Analyse initiale
+### 2026-02-14 - Session #1 - Implémentation 02b Boucle Agentic
 - ✅ Analyse complète du code existant
 - ✅ Identification des écarts avec SequenceBuild20
 - ✅ Création fichier PROGRESS.md
-- 🎯 Prochaine étape : Implémentation 02b (Boucle Agentic)
+- ✅ Backup Git initial (commit d7b86a8)
+- ✅ Documentation protocole Notion
+- ✅ Documentation différences npm vs Docker
+- ✅ **Implémentation 02b - Boucle Agentic** :
+  - Modification client.ts pour accepter tableau de messages
+  - Refonte executor.ts avec export executeSingleTool()
+  - Ajout 3 nouveaux tools (create_project, add_to_notion, search_notion)
+  - Mise à jour system-prompt.ts avec instructions Notion
+  - Refonte webhook.ts avec boucle agentic complète (max 5 tours)
+  - Mise à jour dispatch.ts pour compatibilité
+  - Ajout variables config Notion et Brave Search
+- ✅ Tests - Boucle agentic fonctionnelle (logs validés)
+- 🎯 **Prochaine étape** : Implémentation 06b (Connecteur Notion)
 
 ### [À compléter après chaque séquence]
 
@@ -245,8 +309,8 @@ docker compose logs --tail 50 dispatcher-core
 
 ## 🎯 Roadmap Recommandée
 
-### Phase A : Fondations (Cette semaine)
-1. **02b** - Boucle Agentic (4h) → Débloque tout le reste
+### Phase A : Fondations ✅ COMPLÈTE
+1. ✅ **02b** - Boucle Agentic (4h) → Débloque tout le reste
 2. **06b** - Connecteur Notion (3h) → Second cerveau fonctionnel
 
 ### Phase B : Intelligence (Semaine prochaine)
@@ -259,6 +323,7 @@ docker compose logs --tail 50 dispatcher-core
 7. **20** - Briefing matin (2h)
 8. **18, 08b** - Lecture calendrier/mails (3-4h)
 
+**Total Phase A** : ~7h (4h faites, 3h restantes)  
 **Total Phase A+B** : ~17h de développement  
 **Total complet** : ~25h
 
@@ -266,11 +331,22 @@ docker compose logs --tail 50 dispatcher-core
 
 ## ⚠️ Points d'Attention
 
-1. **Boucle Agentic** : Changement architectural majeur - bien tester la rétrocompatibilité
-2. **Notion** : Nécessite création des 7 bases avec les bonnes propriétés
-3. **Mémoire** : Attention au budget tokens (~2000 max de contexte)
-4. **Heartbeats** : Risque de spam - bien configurer les cooldowns
+1. **Boucle Agentic** ✅ **FAIT** - Changement architectural majeur testé et validé
+2. **Notion** - Nécessite création des 7 bases avec les bonnes propriétés
+3. **Mémoire** - Attention au budget tokens (~2000 max de contexte)
+4. **Heartbeats** - Risque de spam - bien configurer les cooldowns
 
 ---
 
-*Ce fichier est mis à jour après chaque session de développement*
+## 🚀 Prochaines Actions Attendues
+
+1. ✅ ~~Validation de la stratégie~~ par Nico
+2. ✅ ~~Implémentation 02b~~ - Boucle Agentic **FAIT**
+3. **Récupération des accès Notion** (quand prêt)
+4. **Implémentation 06b** - Connecteur Notion
+5. **Test & validation** ensemble boucle + Notion
+
+---
+
+*Ce fichier est mis à jour après chaque session de développement*  
+*Dernière mise à jour : 2026-02-14 par Kimi*

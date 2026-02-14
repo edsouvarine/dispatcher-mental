@@ -1,12 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { callLLM } from '../llm/client.js';
-import { executeToolCalls } from '../llm/executor.js';
+import { callLLM, type Message, type ContentBlock } from '../llm/client.js';
+import { executeSingleTool } from '../llm/executor.js';
 import { buildContext } from '../llm/context-builder.js';
 import { saveFragment } from '../db/fragments.js';
 import type { Domain } from '../types/index.js';
 
 const router = Router();
+
+// Nombre maximum de tours dans la boucle agentic
+const MAX_TURNS = 5;
 
 // Validation du payload
 const messageSchema = z.object({
@@ -39,6 +42,15 @@ function buildConfirmationReply(reply: string, actions: any[], fragmentId: strin
       case 'set_reminder':
         summaries.push(`⏰ Rappel : ${action.result?.formatted || action.params.when}`);
         break;
+      case 'create_project':
+        summaries.push(`📁 Projet créé${mock} : ${action.params.name}`);
+        break;
+      case 'add_to_notion':
+        summaries.push(`📝 Ajouté à Notion${mock} : ${action.params.title} (${action.params.database})`);
+        break;
+      case 'search_notion':
+        summaries.push(`🔍 Recherche Notion${mock} : "${action.params.query}"`);
+        break;
       case 'ask_clarification':
         // Already sent directly via Telegram, skip
         break;
@@ -52,6 +64,143 @@ function buildConfirmationReply(reply: string, actions: any[], fragmentId: strin
   if (summaries.length > 0) parts.push(summaries.join('\n'));
 
   return parts.join('\n\n') || '✅ Actions traitées';
+}
+
+/**
+ * Boucle agentic principale
+ * Le LLM appelle des tools, reçoit les résultats, et peut enchaîner jusqu'à MAX_TURNS tours
+ */
+async function runAgenticLoop(
+  initialMessage: string,
+  context: string,
+  userId: string
+): Promise<{ reply: string; actions: any[]; turns: number }> {
+  const allActions: any[] = [];
+  
+  // Construire le message initial avec contexte
+  const contextMessage = context
+    ? `${context}\n\n## Nouveau message\n${initialMessage}`
+    : initialMessage;
+
+  // Initialiser l'historique des messages
+  const messages: Message[] = [
+    { role: 'user', content: contextMessage }
+  ];
+
+  let turn = 0;
+  let finalReply = '';
+
+  while (turn < MAX_TURNS) {
+    turn++;
+    console.log(JSON.stringify({
+      level: 'info',
+      event: 'agentic_turn_start',
+      turn,
+      maxTurns: MAX_TURNS
+    }));
+
+    // Appeler le LLM avec l'historique complet
+    const response = await callLLM(messages);
+
+    // Vérifier si le LLM veut utiliser des tools
+    const hasToolUse = response.content.some((block: any) => block.type === 'tool_use');
+    const textBlocks = response.content.filter((block: any) => block.type === 'text');
+    
+    // Extraire le texte de réponse
+    const turnReply = textBlocks.map((b: any) => b.text).join('\n');
+
+    if (!hasToolUse) {
+      // Le LLM a répondu sans tool → fin de la boucle
+      finalReply = turnReply || '✅ Actions traitées';
+      console.log(JSON.stringify({
+        level: 'info',
+        event: 'agentic_turn_end',
+        turn,
+        reason: 'no_tool_use',
+        totalActions: allActions.length
+      }));
+      break;
+    }
+
+    // Le LLM veut utiliser des tools → les exécuter
+    const toolResults: ContentBlock[] = [];
+    
+    for (const block of response.content) {
+      if (block.type === 'tool_use') {
+        const toolBlock = block as any;
+        console.log(JSON.stringify({
+          level: 'info',
+          event: 'tool_call',
+          turn,
+          tool: toolBlock.name,
+          toolInput: JSON.stringify(toolBlock.input).substring(0, 200)
+        }));
+
+        // Exécuter le tool
+        const result = await executeSingleTool(toolBlock.name, toolBlock.input, userId);
+        
+        allActions.push({
+          tool: toolBlock.name,
+          params: toolBlock.input,
+          result: result
+        });
+
+        // Formater le résultat pour le renvoyer au LLM
+        toolResults.push({
+          type: 'tool_result',
+          tool_use_id: toolBlock.id,
+          content: JSON.stringify(result)
+        } as ContentBlock);
+
+        console.log(JSON.stringify({
+          level: 'info',
+          event: 'tool_result',
+          turn,
+          tool: toolBlock.name,
+          success: result.success
+        }));
+      }
+    }
+
+    // Ajouter la réponse de l'assistant à l'historique
+    messages.push({
+      role: 'assistant',
+      content: response.content as ContentBlock[]
+    });
+
+    // Ajouter les résultats des tools comme nouveau message utilisateur
+    messages.push({
+      role: 'user',
+      content: toolResults
+    });
+
+    console.log(JSON.stringify({
+      level: 'info',
+      event: 'agentic_turn_complete',
+      turn,
+      toolsExecuted: toolResults.length
+    }));
+
+    // Si c'est le dernier tour, on récupère quand même une réponse finale
+    if (turn === MAX_TURNS) {
+      console.log(JSON.stringify({
+        level: 'warn',
+        event: 'agentic_max_turns_reached',
+        maxTurns: MAX_TURNS
+      }));
+      
+      // Un dernier appel pour obtenir une réponse textuelle
+      const finalResponse = await callLLM(messages);
+      const finalTextBlocks = finalResponse.content.filter((block: any) => block.type === 'text');
+      finalReply = finalTextBlocks.map((b: any) => b.text).join('\n') || '✅ Actions traitées (maximum de tours atteint)';
+    }
+  }
+
+  return {
+    reply: finalReply,
+    actions: allActions,
+    turns: turn
+  };
 }
 
 // POST /webhook/telegram - Réception des messages depuis n8n
@@ -68,18 +217,21 @@ router.post('/telegram', async (req, res, next) => {
       metadata: validated.metadata,
     };
 
-    console.log(`📩 Message reçu: "${message.text.substring(0, 100)}"`);
+    console.log(JSON.stringify({
+      level: 'info',
+      event: 'webhook_received',
+      userId: message.from,
+      messageLength: message.text.length,
+      timestamp: new Date(message.timestamp).toISOString()
+    }));
 
     // Build context
     const context = buildContext(message.from);
 
-    // Call LLM
-    const llmResponse = await callLLM(message.text, context);
+    // === BOUCLE AGENTIC ===
+    const result = await runAgenticLoop(message.text, context, message.from);
 
-    // Execute tools
-    const result = await executeToolCalls(llmResponse, message.from);
-
-    // Save fragment
+    // Save fragment avec toutes les actions
     const fragmentId = saveFragment({
       userId: message.from,
       messageText: message.text,
@@ -89,7 +241,14 @@ router.post('/telegram', async (req, res, next) => {
       linkedProject: (result.actions.find((a: any) => a.params?.project) as any)?.params?.project || null
     });
 
-    console.log(`✅ Dispatch terminé - Fragment ${fragmentId}`);
+    console.log(JSON.stringify({
+      level: 'info',
+      event: 'dispatch_completed',
+      fragmentId,
+      actionsCount: result.actions.length,
+      turns: result.turns,
+      userId: message.from
+    }));
 
     // Build enriched reply with action confirmation
     const enrichedReply = buildConfirmationReply(result.reply, result.actions, fragmentId);
@@ -100,6 +259,7 @@ router.post('/telegram', async (req, res, next) => {
         messageId: message.id,
         reply: enrichedReply,
         actions: result.actions,
+        turns: result.turns,
         timestamp: new Date().toISOString(),
       },
     });
@@ -112,7 +272,7 @@ router.post('/telegram', async (req, res, next) => {
 router.get('/test', (_req, res) => {
   res.json({
     success: true,
-    message: 'Webhook opérationnel',
+    message: 'Webhook opérationnel avec boucle agentic (max 5 tours)',
     timestamp: new Date().toISOString(),
   });
 });

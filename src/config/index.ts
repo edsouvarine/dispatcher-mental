@@ -17,6 +17,16 @@ const envSchema = z.object({
   AIRTABLE_API_KEY: z.string().min(1, 'AIRTABLE_API_KEY requise'),
   AIRTABLE_BASE_ID: z.string().min(1, 'AIRTABLE_BASE_ID requis'),
 
+  // Notion (optionnel pour l'instant - séquence 06b)
+  NOTION_API_KEY: z.string().optional(),
+  NOTION_DB_INBOX: z.string().optional(),
+  NOTION_DB_JOURNAL: z.string().optional(),
+  NOTION_DB_IDEES: z.string().optional(),
+  NOTION_DB_LECTURES: z.string().optional(),
+  NOTION_DB_OBJECTIFS: z.string().optional(),
+  NOTION_DB_COURSES: z.string().optional(),
+  NOTION_DB_SANTE: z.string().optional(),
+
   // Microsoft Graph
   MS_GRAPH_CLIENT_ID: z.string().optional(),
   MS_GRAPH_CLIENT_SECRET: z.string().optional(),
@@ -26,6 +36,9 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_REFRESH_TOKEN: z.string().optional(),
+
+  // Web Search (optionnel - séquence 19)
+  BRAVE_SEARCH_API_KEY: z.string().optional(),
 
   // App
   PORT: z.string().default('3100'),
@@ -52,6 +65,19 @@ export const CONFIG = {
   // Alias Airtable
   get airtableApiKey() { return rawConfig.AIRTABLE_API_KEY; },
   get airtableBaseId() { return rawConfig.AIRTABLE_BASE_ID; },
+  // Alias Notion
+  get notionApiKey() { return rawConfig.NOTION_API_KEY; },
+  get notionDatabases() {
+    return {
+      inbox: rawConfig.NOTION_DB_INBOX,
+      journal: rawConfig.NOTION_DB_JOURNAL,
+      idees: rawConfig.NOTION_DB_IDEES,
+      lectures: rawConfig.NOTION_DB_LECTURES,
+      objectifs: rawConfig.NOTION_DB_OBJECTIFS,
+      courses: rawConfig.NOTION_DB_COURSES,
+      sante: rawConfig.NOTION_DB_SANTE,
+    };
+  },
   // Alias Google
   get googleClientId() { return rawConfig.GOOGLE_CLIENT_ID; },
   get googleClientSecret() { return rawConfig.GOOGLE_CLIENT_SECRET; },
@@ -63,6 +89,8 @@ export const CONFIG = {
   get msGraphClientId() { return rawConfig.MS_GRAPH_CLIENT_ID; },
   get msGraphClientSecret() { return rawConfig.MS_GRAPH_CLIENT_SECRET; },
   get msGraphTenantId() { return rawConfig.MS_GRAPH_TENANT_ID; },
+  // Alias Web Search
+  get braveSearchApiKey() { return rawConfig.BRAVE_SEARCH_API_KEY; },
   // Alias supplémentaires
   get dataDir() { return rawConfig.DATA_DIR; },
   get anthropicApiKey() { return rawConfig.ANTHROPIC_API_KEY; },

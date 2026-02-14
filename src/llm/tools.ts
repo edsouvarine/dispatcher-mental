@@ -1,7 +1,7 @@
 export const tools = [
   {
     name: "create_task",
-    description: "Créer une tâche/todo",
+    description: "Créer une tâche/todo. Pro → Airtable, Perso → Notion ou Airtable.",
     input_schema: {
       type: "object",
       properties: {
@@ -16,7 +16,7 @@ export const tools = [
   },
   {
     name: "create_event",
-    description: "Créer un événement dans le calendrier",
+    description: "Créer un événement dans le calendrier. Pro → Outlook, Perso → Google Calendar.",
     input_schema: {
       type: "object",
       properties: {
@@ -32,7 +32,7 @@ export const tools = [
   },
   {
     name: "draft_email",
-    description: "Créer un brouillon de mail",
+    description: "Créer un brouillon de mail. Pro → Outlook, Perso → Gmail. Jamais envoyé automatiquement.",
     input_schema: {
       type: "object",
       properties: {
@@ -47,7 +47,7 @@ export const tools = [
   },
   {
     name: "save_note",
-    description: "Sauvegarder une note ou idée",
+    description: "Sauvegarder une note ou idée courte. Pro → Airtable, Perso → Notion Inbox.",
     input_schema: {
       type: "object",
       properties: {
@@ -74,7 +74,7 @@ export const tools = [
   },
   {
     name: "ask_clarification",
-    description: "Demander une clarification quand le message est trop ambigu",
+    description: "Demander une clarification quand le message est trop ambigu pour agir",
     input_schema: {
       type: "object",
       properties: {
@@ -86,7 +86,7 @@ export const tools = [
   },
   {
     name: "set_reminder",
-    description: "Programmer un rappel futur",
+    description: "Programmer un rappel futur envoyé sur Telegram",
     input_schema: {
       type: "object",
       properties: {
@@ -95,6 +95,71 @@ export const tools = [
         context: { type: "string", description: "Contexte du rappel" }
       },
       required: ["message", "when"]
+    }
+  },
+  {
+    name: "create_project",
+    description: "Créer un nouveau projet quand un sujet récurrent émerge (3+ messages sur le même thème)",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nom du projet" },
+        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" },
+        description: { type: "string", description: "Description courte du projet" },
+        keywords: {
+          type: "array",
+          items: { type: "string" },
+          description: "Mots-clés pour détecter les messages liés à ce projet"
+        }
+      },
+      required: ["name", "domain"]
+    }
+  },
+  {
+    name: "add_to_notion",
+    description: "Ajouter du contenu dans Notion (second cerveau perso) : idée, réflexion, entrée de journal, élément de liste, fiche de connaissance. Utiliser pour tout contenu perso qui mérite d'être structuré et retrouvé plus tard.",
+    input_schema: {
+      type: "object",
+      properties: {
+        database: {
+          type: "string",
+          enum: ["inbox", "journal", "idees", "lectures", "objectifs", "courses", "sante"],
+          description: "Base Notion cible. inbox = captures rapides, journal = réflexions du jour, idees = idées à explorer, lectures = articles/livres/podcasts, objectifs = objectifs et suivi, courses = liste de courses, sante = rdv et notes santé"
+        },
+        title: { type: "string", description: "Titre de l'entrée" },
+        content: { type: "string", description: "Contenu détaillé (supporte le markdown)" },
+        tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "Tags pour retrouver l'entrée plus tard"
+        },
+        priority: {
+          type: "string",
+          enum: ["haute", "moyenne", "basse"],
+          description: "Priorité si pertinent"
+        }
+      },
+      required: ["database", "title"]
+    }
+  },
+  {
+    name: "search_notion",
+    description: "Chercher dans Notion : retrouver une note, une idée, un objectif, une entrée passée. Utiliser quand le message fait référence à quelque chose potentiellement stocké dans Notion, ou quand il faut retrouver une information avant d'agir.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Termes de recherche" },
+        database: {
+          type: "string",
+          enum: ["inbox", "journal", "idees", "lectures", "objectifs", "courses", "sante", "all"],
+          description: "Où chercher (all = toutes les bases). Défaut: all"
+        },
+        limit: {
+          type: "integer",
+          description: "Nombre max de résultats (défaut 5)"
+        }
+      },
+      required: ["query"]
     }
   }
 ];

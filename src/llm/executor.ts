@@ -7,8 +7,13 @@ import { createGoogleEvent } from '../connectors/google-calendar.js';
 import { createGmailDraft } from '../connectors/google-mail.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
 import { resolveDate } from '../utils/dates.js';
+import { addProject, getActiveProjects } from '../db/projects.js';
 import dayjs from 'dayjs';
 
+/**
+ * Exécute tous les tool calls d'une réponse (mode compatibilité - un seul tour)
+ * Utilisé avant la boucle agentic ou pour les cas simples
+ */
 export async function executeToolCalls(response, userId) {
   const actions = [];
   const textParts = [];
@@ -56,33 +61,61 @@ export async function executeToolCalls(response, userId) {
   };
 }
 
-async function executeSingleTool(toolName, params, userId) {
-  switch (toolName) {
-    case 'create_task':
-      return await executeCreateTask(params);
-      
-    case 'create_event':
-      return await executeCreateEvent(params);
-      
-    case 'draft_email':
-      return await executeDraftEmail(params);
-      
-    case 'save_note':
-      return await executeSaveNote(params);
-      
-    case 'link_to_project':
-      return await executeLinkToProject(params);
-      
-    case 'set_reminder':
-      return await executeSetReminder(params, userId);
-      
-    case 'ask_clarification':
-      return await executeAskClarification(params);
-      
-    default:
-      throw new Error(`Tool inconnu: ${toolName}`);
+/**
+ * Exécute un seul tool call et retourne le résultat
+ * Exportée pour utilisation dans la boucle agentic
+ * 
+ * @param toolName - Nom du tool à exécuter
+ * @param params - Paramètres du tool
+ * @param userId - ID utilisateur (pour les tools qui en ont besoin)
+ * @returns Résultat de l'exécution
+ */
+export async function executeSingleTool(toolName: string, params: any, userId: string) {
+  console.log(`[TOOL] Executing: ${toolName}`, JSON.stringify(params).substring(0, 200));
+  
+  try {
+    switch (toolName) {
+      case 'create_task':
+        return await executeCreateTask(params);
+        
+      case 'create_event':
+        return await executeCreateEvent(params);
+        
+      case 'draft_email':
+        return await executeDraftEmail(params);
+        
+      case 'save_note':
+        return await executeSaveNote(params);
+        
+      case 'link_to_project':
+        return await executeLinkToProject(params);
+        
+      case 'set_reminder':
+        return await executeSetReminder(params, userId);
+        
+      case 'ask_clarification':
+        return await executeAskClarification(params);
+
+      case 'create_project':
+        return await executeCreateProject(params);
+
+      case 'add_to_notion':
+        return await executeAddToNotion(params);
+
+      case 'search_notion':
+        return await executeSearchNotion(params);
+        
+      default:
+        console.warn(`[TOOL] Unknown tool: ${toolName}`);
+        return { success: false, error: `Tool inconnu: ${toolName}` };
+    }
+  } catch (err) {
+    console.error(`[TOOL] Error executing ${toolName}:`, err.message);
+    return { success: false, error: err.message };
   }
 }
+
+// ==================== EXECUTION DES TOOLS ====================
 
 async function executeCreateTask(params) {
   // Si Airtable configuré, créer vraiment
@@ -256,4 +289,85 @@ async function executeAskClarification(params) {
   await sendTelegramMessage(text);
   
   return { success: true, sent: true };
+}
+
+// ==================== NOUVEAUX TOOLS ====================
+
+/**
+ * Crée un nouveau projet dans la base SQLite
+ */
+async function executeCreateProject(params) {
+  try {
+    const result = addProject({
+      name: params.name,
+      domain: params.domain || 'pro',
+      description: params.description || '',
+      keywords: JSON.stringify(params.keywords || [])
+    });
+    
+    console.log(`[TOOL] create_project: ${params.name} (${params.domain})`);
+    
+    return { 
+      success: true, 
+      projectId: result.lastInsertRowid,
+      name: params.name,
+      domain: params.domain
+    };
+  } catch (err) {
+    console.error('[TOOL] create_project failed:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Ajoute du contenu à Notion (mode mock si pas configuré)
+ */
+async function executeAddToNotion(params) {
+  // Vérifier si Notion est configuré
+  if (!CONFIG.notionApiKey) {
+    console.log(`[MOCK] add_to_notion: ${params.database} - ${params.title}`);
+    return { 
+      success: true, 
+      mock: true,
+      database: params.database,
+      title: params.title
+    };
+  }
+  
+  // TODO: Connecteur Notion à implémenter (séquence 06b)
+  console.log(`[MOCK] add_to_notion (Notion pas encore connecté): ${params.database} - ${params.title}`);
+  return { 
+    success: true, 
+    mock: true,
+    database: params.database,
+    title: params.title,
+    note: 'Connecteur Notion à implémenter (séquence 06b)'
+  };
+}
+
+/**
+ * Cherche dans Notion (mode mock si pas configuré)
+ */
+async function executeSearchNotion(params) {
+  // Vérifier si Notion est configuré
+  if (!CONFIG.notionApiKey) {
+    console.log(`[MOCK] search_notion: ${params.query}`);
+    return { 
+      success: true, 
+      mock: true,
+      query: params.query,
+      results: [],
+      message: 'Notion pas encore connecté (séquence 06b)'
+    };
+  }
+  
+  // TODO: Connecteur Notion à implémenter (séquence 06b)
+  console.log(`[MOCK] search_notion (Notion pas encore connecté): ${params.query}`);
+  return { 
+    success: true, 
+    mock: true,
+    query: params.query,
+    results: [],
+    message: 'Connecteur Notion à implémenter (séquence 06b)'
+  };
 }
