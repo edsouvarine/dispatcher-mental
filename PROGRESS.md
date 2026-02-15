@@ -160,6 +160,7 @@ docker compose logs -f dispatcher-core
 | 04 | CONTEXT-STORE | `04-CONTEXT-STORE.md` | ✅ | - | SQLite + fragments + projets |
 | 05 | RAPPELS | `05-RAPPELS.md` | ✅ | - | Cron 5min + envoi Telegram |
 | 06 | AIRTABLE | `06-AIRTABLE.md` | ✅ | - | Écriture tâches/notes (lecture TODO) |
+| 06b | NOTION | `06b-NOTION.md` | ✅ | 2026-02-15 | **Mode mock actif** - 7 bases (prêt pour config API) |
 | 07 | OUTLOOK-CALENDAR | `07-OUTLOOK-CALENDAR.md` | ✅ | - | Création événements |
 | 08 | OUTLOOK-MAIL | `08-OUTLOOK-MAIL.md` | ✅ | - | Brouillons mails (lecture TODO) |
 | 09 | GOOGLE-CALENDAR | `09-GOOGLE-CALENDAR.md` | ✅ | - | Création événements |
@@ -176,7 +177,7 @@ docker compose logs -f dispatcher-core
 
 | # | Séquence | Priorité | Dépendances | Estimation |
 |---|----------|----------|-------------|------------|
-| 06b | NOTION | 🔴 Haute | 02b ✅ | 3h |
+| ~~06b~~ | ~~NOTION~~ | ✅ | 02b ✅ | **FAIT** |
 
 ### 🟡 IMPORTANTES
 
@@ -302,6 +303,18 @@ docker compose logs --tail 50 dispatcher-core
   - Ajout variables config Notion et Brave Search
 - ✅ Tests - Boucle agentic fonctionnelle (logs validés)
 - 🎯 **Prochaine étape** : Implémentation 06b (Connecteur Notion)
+
+### 2026-02-15 - Session #2 - Implémentation 06b Connecteur Notion
+- ✅ **Création du connecteur Notion** (`src/connectors/notion.ts`)
+  - Mode mock : stockage en mémoire avec simulation réaliste des 7 bases
+  - Mode réel : appels API Notion prêts (nécessite config API)
+  - Types TypeScript pour toutes les entrées
+  - Génération d'IDs et URLs style Notion
+- ✅ **Mise à jour de l'executor** pour utiliser le connecteur
+  - `executeAddToNotion()` : ajoute dans la bonne base avec tags/priorité
+  - `executeSearchNotion()` : recherche textuelle dans toutes les bases ou une seule
+- ✅ **Tests du connecteur** : compilation OK, build OK
+- 🎯 **Prochaine étape** : Configurer l'API Notion quand prêt (voir section 🔑 Accès Nécessaires)
 
 ### [À compléter après chaque séquence]
 
