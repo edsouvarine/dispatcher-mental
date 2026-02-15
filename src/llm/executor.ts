@@ -8,6 +8,7 @@ import { createGmailDraft } from '../connectors/google-mail.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
 import { resolveDate } from '../utils/dates.js';
 import { addProject, getActiveProjects } from '../db/projects.js';
+import { addToNotion, searchNotion } from '../connectors/notion.js';
 import dayjs from 'dayjs';
 
 /**
@@ -320,54 +321,59 @@ async function executeCreateProject(params) {
 }
 
 /**
- * Ajoute du contenu à Notion (mode mock si pas configuré)
+ * Ajoute du contenu à Notion (via le connecteur)
  */
 async function executeAddToNotion(params) {
-  // Vérifier si Notion est configuré
-  if (!CONFIG.notionApiKey) {
-    console.log(`[MOCK] add_to_notion: ${params.database} - ${params.title}`);
-    return { 
-      success: true, 
-      mock: true,
+  try {
+    const result = await addToNotion({
       database: params.database,
-      title: params.title
-    };
+      title: params.title,
+      content: params.content,
+      tags: params.tags,
+      priority: params.priority
+    });
+    
+    if (result.success) {
+      return {
+        success: true,
+        id: result.id,
+        url: result.url,
+        database: params.database,
+        mock: result.mock || false
+      };
+    } else {
+      return { success: false, error: result.error };
+    }
+  } catch (err) {
+    console.error('[TOOL] add_to_notion failed:', err.message);
+    return { success: false, error: err.message };
   }
-  
-  // TODO: Connecteur Notion à implémenter (séquence 06b)
-  console.log(`[MOCK] add_to_notion (Notion pas encore connecté): ${params.database} - ${params.title}`);
-  return { 
-    success: true, 
-    mock: true,
-    database: params.database,
-    title: params.title,
-    note: 'Connecteur Notion à implémenter (séquence 06b)'
-  };
 }
 
 /**
- * Cherche dans Notion (mode mock si pas configuré)
+ * Cherche dans Notion (via le connecteur)
  */
 async function executeSearchNotion(params) {
-  // Vérifier si Notion est configuré
-  if (!CONFIG.notionApiKey) {
-    console.log(`[MOCK] search_notion: ${params.query}`);
-    return { 
-      success: true, 
-      mock: true,
+  try {
+    const result = await searchNotion({
       query: params.query,
-      results: [],
-      message: 'Notion pas encore connecté (séquence 06b)'
-    };
+      database: params.database || 'all',
+      limit: params.limit || 5
+    });
+    
+    if (result.success) {
+      return {
+        success: true,
+        query: params.query,
+        results: result.results || [],
+        count: (result.results || []).length,
+        mock: result.mock || false
+      };
+    } else {
+      return { success: false, error: result.error };
+    }
+  } catch (err) {
+    console.error('[TOOL] search_notion failed:', err.message);
+    return { success: false, error: err.message };
   }
-  
-  // TODO: Connecteur Notion à implémenter (séquence 06b)
-  console.log(`[MOCK] search_notion (Notion pas encore connecté): ${params.query}`);
-  return { 
-    success: true, 
-    mock: true,
-    query: params.query,
-    results: [],
-    message: 'Connecteur Notion à implémenter (séquence 06b)'
-  };
 }
