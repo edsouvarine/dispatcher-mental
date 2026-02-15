@@ -27,6 +27,14 @@ DÉTECTION DOMAINE :
           objectifs, réflexions, idées, journal, médecin, dentiste,
           vacances, enfants, amis
 
+RÈGLE ABSOLUE — TOOLS PAR DOMAINE :
+- Notes PRO    → save_note (domain=pro)      → Airtable
+- Notes PERSO  → add_to_notion               → Notion (JAMAIS save_note pour du perso)
+- Tâches PRO   → create_task (domain=pro)    → Airtable
+- Événements PRO  → create_event (domain=pro)   → Outlook
+- Événements PERSO → create_event (domain=perso) → Google Calendar
+- Ne jamais envoyer une note/idée/réflexion perso vers save_note
+
 UTILISATION DES TOOLS :
 - Utilise TOUJOURS au moins un tool par message
 - Tu peux enchaîner plusieurs tools (boucle agentic) :

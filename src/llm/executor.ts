@@ -232,16 +232,35 @@ Retourne UNIQUEMENT le texte du mail, sans objet ni signature.`,
 }
 
 async function executeSaveNote(params) {
+  const domain = params.domain || 'pro';
+
+  // Notes perso → Notion (inbox par défaut, sauf si catégorie mappée)
+  if (domain === 'perso') {
+    const categoryToDb: Record<string, string> = {
+      idee: 'idees',
+      reflexion: 'journal',
+      reference: 'inbox',
+      projet: 'inbox'
+    };
+    const notionDb = (categoryToDb[params.category] || 'inbox') as any;
+    return await executeAddToNotion({
+      database: notionDb,
+      title: params.content.substring(0, 100),
+      content: params.content.length > 100 ? params.content : undefined
+    });
+  }
+
+  // Notes pro → Airtable
   if (CONFIG.airtableApiKey && CONFIG.airtableBaseId) {
     const result = await createNote({
       content: params.content,
       category: params.category,
-      domain: params.domain || 'pro',
+      domain,
       linked_project: params.linked_project
     });
     return { success: true, ...result, service: 'airtable' };
   }
-  
+
   console.log(`[MOCK] save_note: ${params.content.substring(0, 50)}...`);
   return { success: true, mock: true };
 }
