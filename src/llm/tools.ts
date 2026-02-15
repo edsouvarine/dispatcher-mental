@@ -9,12 +9,7 @@ export const tools = [
         project: { type: "string", description: "Projet lié si identifié" },
         priority: { type: "string", enum: ["haute", "moyenne", "basse"], description: "Priorité" },
         due_date: { type: "string", description: "Date d'échéance au format YYYY-MM-DD" },
-        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" },
-        tags: {
-          type: "array",
-          items: { type: "string" },
-          description: "Tags pour catégoriser la tâche. Pro : urgent, suivi, achat, réunion, admin, RH, livraison. Ajouter 1-3 tags pertinents."
-        }
+        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" }
       },
       required: ["title", "domain"]
     }

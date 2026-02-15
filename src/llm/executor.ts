@@ -129,6 +129,30 @@ export async function executeSingleTool(toolName: string, params: any, userId: s
 
 // ==================== EXECUTION DES TOOLS ====================
 
+/**
+ * Génère automatiquement des tags depuis les signaux contextuels de la tâche.
+ * Le LLM ne choisit pas les tags — ils sont déduits du titre, de la priorité et du projet.
+ */
+function autoTagsFromContext(params: { title: string; priority?: string; project?: string }): string[] {
+  const tags = new Set<string>();
+  const t = (params.title || '').toLowerCase();
+
+  // Priorité → urgence
+  if (params.priority === 'haute') tags.add('urgent');
+
+  // Mots-clés du titre → domaine fonctionnel
+  if (/commande[rz]?|achat|acheter|commander/.test(t))                    tags.add('achat');
+  if (/livrai(son|er)|réception|réceptionner/.test(t))                    tags.add('livraison');
+  if (/réunion|meeting|réunion|ordre du jour/.test(t))                    tags.add('réunion');
+  if (/relancer?|relance|suivi|rappeler|rappel|confirmer/.test(t))        tags.add('suivi');
+  if (/admin|administratif|contrat|document|dossier|formulaire/.test(t))  tags.add('admin');
+  if (/\brh\b|congé|recrutement|embauche|contrat de travail/.test(t))     tags.add('RH');
+  if (/haccp|température|hygiène|nettoyage|contrôle/.test(t))             tags.add('HACCP');
+  if (/pomona|transgourmet|fournisseur|grossiste|prestataire/.test(t))    tags.add('fournisseur');
+
+  return Array.from(tags);
+}
+
 async function executeCreateTask(params) {
   // Si Airtable configuré, créer vraiment
   if (CONFIG.airtableApiKey && CONFIG.airtableBaseId) {
@@ -138,7 +162,7 @@ async function executeCreateTask(params) {
       priority: params.priority,
       due_date: params.due_date,
       domain: params.domain || 'pro',
-      tags: params.tags
+      tags: autoTagsFromContext(params)
     });
     return { success: true, ...result, service: 'airtable' };
   }
