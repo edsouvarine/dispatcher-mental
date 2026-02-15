@@ -267,18 +267,20 @@ async function addToNotionReal({
     }
   };
 
-  // Ajouter les tags si fournis
-  if (tags && tags.length > 0) {
-    properties['Tags'] = {
-      multi_select: tags.map(tag => ({ name: tag }))
-    };
+  // Propriétés optionnelles selon la base
+  // inbox : Tags (multi_select)
+  if (database === 'inbox' && tags && tags.length > 0) {
+    properties['Tags'] = { multi_select: tags.map(tag => ({ name: tag })) };
   }
-
-  // Ajouter la priorité si fournie
-  if (priority) {
-    properties['Priorité'] = {
-      select: { name: priority }
-    };
+  // idees : Statut
+  if (database === 'idees' && priority) {
+    const statutMap: Record<string, string> = { haute: 'en cours', moyenne: 'idée', basse: 'idée' };
+    properties['Statut'] = { select: { name: statutMap[priority] || 'idée' } };
+  }
+  // journal : Humeur
+  if (database === 'journal' && priority) {
+    const humeurMap: Record<string, string> = { haute: '😊 Bien', moyenne: '😐 Moyen', basse: '😞 Difficile' };
+    properties['Humeur'] = { select: { name: humeurMap[priority] || '😐 Moyen' } };
   }
 
   const response = await fetch(`${NOTION_API_BASE}/pages`, {
