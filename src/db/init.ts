@@ -79,6 +79,16 @@ export function initDatabase() {
     );
     
     CREATE INDEX IF NOT EXISTS idx_summaries_type_date ON summaries(type, period_start DESC);
+    
+    CREATE TABLE IF NOT EXISTS heartbeat_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      alert_type TEXT NOT NULL,
+      alert_key TEXT NOT NULL,
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(alert_type, alert_key)
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_heartbeat_recent ON heartbeat_log(sent_at DESC);
   `);
   
   // Pré-remplir les projets actifs

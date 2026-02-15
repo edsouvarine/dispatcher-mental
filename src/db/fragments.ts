@@ -46,3 +46,17 @@ export function getAllFragmentsToday(userId) {
   
   return stmt.all(userId);
 }
+
+/**
+ * Récupère la date de la dernière activité pour un projet donné
+ * Utilisé par le heartbeat pour détecter les projets inactifs
+ */
+export function getLastFragmentDate(projectName: string): string | null {
+  const db = getDb();
+  const stmt = db.prepare(`
+    SELECT MAX(created_at) as last_activity FROM fragments
+    WHERE linked_project = ?
+  `);
+  const result = stmt.get(projectName) as { last_activity: string } | undefined;
+  return result?.last_activity || null;
+}

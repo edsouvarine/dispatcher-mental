@@ -7,6 +7,7 @@ import { initDatabase } from './db/init.js';
 import { startReminderChecker } from './cron/reminder-checker.js';
 import { startDailySynthesis } from './cron/daily-synthesis.js';
 import { startMemoryCompressor } from './cron/memory-compressor.js';
+import { startHeartbeat } from './cron/heartbeat.js';
 
 const app = express();
 
@@ -50,6 +51,7 @@ async function start() {
     startReminderChecker();
     startDailySynthesis();
     startMemoryCompressor();
+    startHeartbeat();
 
     // Start server
     app.listen(CONFIG.PORT, () => {

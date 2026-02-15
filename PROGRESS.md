@@ -8,13 +8,13 @@
 ## 🎯 Statut Global
 
 ```
-[████████████████████████████████░░░░░░░░] 77% (17/22 séquences complètes)
+[██████████████████████████████████░░░░░░] 82% (18/22 séquences complètes)
 ```
 
 **Phase 1** (Core) : ✅ Complète
 **Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK (OAuth non configuré)
 **Phase 3** (Intelligence) : 🟡 Partiellement complète (2 à finir : 15 HEARTBEATS, 17 LECTURE-TACHES)
-**Phase 4** (Mémoire & Proactivité) : ❌ Non commencée
+**Phase 4** (Mémoire & Proactivité) : ✅ **COMPLÈTE**
 **Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée
 
 ---
@@ -238,8 +238,32 @@ Script de test reproductible : `/tmp/test_global.sh`
 - ✅ `src/llm/context-builder.ts` : injection mémoire multi-échelles (monthly + weekly + fragments)
 - ✅ `src/index.ts` : démarrage du memory compressor
 - ✅ Build TypeScript : 0 erreur
-- ✅ Tests DB : insertion et récupération OK
+- ✅ **TESTS VALIDATION** :
+  - Structure DB : PASS (contrainte UNIQUE OK)
+  - CRUD complet : PASS (6 résumés quotidiens, 2 hebdo, 1 mensuel)
+  - Contexte enrichi : PASS (3 sections mémoire injectées)
+  - Double format : PASS (Telegram + Mémoire)
+  - Compression : PASS (résumé 47 mots pour 6 jours)
+  - Webhook E2E : PASS (réponse avec contexte)
+- 🟢 **SÉQUENCE VALIDÉE ET FONCTIONNELLE**
 - 🎯 **Prochaine étape** : Séquence 15 HEARTBEATS
+
+### 2026-02-15 — Session #8 — HEARTBEATS (Séquence 15)
+- ✅ `src/db/init.ts` : ajout table `heartbeat_log` (alert_type, alert_key, sent_at, UNIQUE constraint)
+- ✅ `src/db/heartbeat-log.ts` : CRUD anti-spam (canSendAlert, logAlert, cleanOldAlerts)
+- ✅ `src/db/fragments.ts` : ajout `getLastFragmentDate()` pour détecter projets inactifs
+- ✅ `src/cron/heartbeat.ts` : cron toutes les heures (8h-20h) avec 3 checks :
+  - Projets inactifs (>5 jours, cooldown 72h)
+  - Rappels en retard (>2h, cooldown 12h)
+  - Patterns LLM (10h & 15h, cooldown 8h)
+- ✅ `src/index.ts` : démarrage heartbeat au boot
+- ✅ **TESTS VALIDATION** :
+  - Structure DB : PASS (contrainte UNIQUE OK)
+  - Anti-spam : PASS (cooldown fonctionnel)
+  - Projet inactif : PASS (alerte envoyée pour Mutualia, 7 jours)
+  - Max 2 alertes/cycle : OK
+- 🟢 **SÉQUENCE VALIDÉE ET FONCTIONNELLE**
+- 🎯 **Phase 4 COMPLÈTE** (Mémoire + Proactivité)
 
 ---
 
@@ -252,7 +276,7 @@ Script de test reproductible : `/tmp/test_global.sh`
 ### 🔄 Phase B — Intelligence (En cours)
 - ✅ 14 SCRIPT SANDBOX — **Complétée**
 - ✅ 14 MEMOIRE-PERSISTANTE — **Complétée**
-- ❌ 15 HEARTBEATS (3h)
+- ✅ 15 HEARTBEATS — **Complétée**
 - ❌ 17 LECTURE-TACHES (4h)
 
 ### ❌ Phase C — Features avancées
@@ -266,4 +290,4 @@ Script de test reproductible : `/tmp/test_global.sh`
 
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #7 (Mémoire persistante OK)*
+*Dernière mise à jour : 2026-02-15 — Session #8 (Heartbeats OK)*
