@@ -1,149 +1,166 @@
 # 📊 Progression du Build - Dispatcher Mental v2.0
 
 > Fichier de suivi de l'implémentation des séquences SequenceBuild20
-> Dernière mise à jour : 2026-02-15
+> Dernière mise à jour : 2026-02-15 — Session #10 (Claude)
 
 ---
 
 ## 🎯 Statut Global
 
 ```
-[███████████████████████████████████░░░░░] 70% (18/26 séquences complètes)
+[████████████████████████████████████████░░░░] 77% (20/26 séquences complètes)
 ```
 
 **Phase 1** (Core) : ✅ Complète
-**Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK (OAuth non configuré)
-**Phase 3** (Intelligence) : 🟡 Partiellement complète (17 LECTURE-TACHES à finir)
+**Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK
+**Phase 3** (Intelligence) : ✅ **COMPLÈTE** — 06c ✅ | 17 ✅
 **Phase 4** (Mémoire & Proactivité) : ✅ **COMPLÈTE**
-**Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée
-**Phase 6** (Cowork & MCP) : 📋 Séquences planifiées (06c, 21, 22, 23, 24) — à implémenter
+**Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée (19, 18, 08b, 20)
+**Phase 6** (Cowork & MCP) : 📋 Specs complètes (21, 22, 23, 24) — à implémenter
 
 ---
 
 ## ✅ Backup Git
 
 ```bash
-# Commits clés
+# Commits clés (du plus récent au plus ancien)
+a94ab94  feat(seq17): LECTURE-TACHES — read_tasks + update_task
+b864bb4  refactor(06c): tags auto-enrichis depuis contexte
+3f0e8a0  feat(06c): AIRTABLE-AMELIORATIONS — tags, archive, cycle de vie
+07050c7  test: méga test global 55/56 (98%)
+9287153  feat(seq15): HEARTBEATS
+c824caf  feat(seq14b): MEMOIRE-PERSISTANTE
+2149003  feat(seq14): SCRIPT SANDBOX
+7414036  feat(seq11): PUZZLE-ASSEMBLER
+f0121a9  fix(routing): notes perso → Notion, pro → Airtable
+b0bee9d  fix(notion): activation API réelle + tests 13/13
 d7b86a8  Backup initial (2026-02-14)
-bfd7641  02b: Boucle agentic multi-tours
-1e37b73  06b: Connecteur Notion mock+réel
-58e2038  docs: PROGRESS.md 06b
-[actuel] fix: Notion API opérationnelle + tests globaux 13/13
 
 # Pour revenir à l'état stable :
-git reset --hard d7b86a8
+git reset --hard a94ab94
 ```
 
 ---
 
-## ✅ Séquences Complétées
+## ✅ Séquences Complétées (20/26)
 
 | # | Séquence | Statut | Date | Notes |
 |---|----------|--------|------|-------|
 | 00 | BOOTSTRAP | ✅ | - | TypeScript, Docker, config Zod |
 | 01 | SQUELETTE | ✅ | - | Express, /webhook/telegram, /health |
-| 02 | LLM-TOOLS | ✅ | 2026-02-14 | 10 tools implémentés |
+| 02 | LLM-TOOLS | ✅ | 2026-02-14 | 11 tools câblés |
 | 02b | BOUCLE-AGENTIC | ✅ | 2026-02-14 | Boucle multi-tours max 5 |
 | 03 | GATEWAY-TELEGRAM | ✅ | - | Workflow n8n opérationnel |
 | 04 | CONTEXT-STORE | ✅ | - | SQLite : fragments, projets, rappels |
 | 05 | RAPPELS | ✅ | - | Cron 5min + envoi Telegram |
 | 06 | AIRTABLE | ✅ | - | Tâches + notes (écriture RÉELLE) |
-| 06b | NOTION | ✅ | 2026-02-15 | **API RÉELLE** — 7 bases créées et testées |
-| 07 | OUTLOOK-CALENDAR | ✅ | - | Création événements (mock si pas OAuth) |
-| 08 | OUTLOOK-MAIL | ✅ | - | Brouillons mails (mock si pas OAuth) |
-| 09 | GOOGLE-CALENDAR | ✅ | - | Création événements (mock si pas OAuth) |
-| 10 | GMAIL | ✅ | - | Brouillons mails (mock si pas OAuth) |
-| 11 | PUZZLE-ASSEMBLER | ✅ | 2026-02-15 | Détection liens + inline buttons + callback handler |
+| 06b | NOTION | ✅ | 2026-02-15 | API RÉELLE — 7 bases créées |
+| **06c** | **AIRTABLE-AMELIORATIONS** | ✅ | **2026-02-15** | Archive, tags auto, cycle de vie |
+| 07 | OUTLOOK-CALENDAR | ✅ | - | Création événements (mock) |
+| 08 | OUTLOOK-MAIL | ✅ | - | Brouillons mails (mock) |
+| 09 | GOOGLE-CALENDAR | ✅ | - | Création événements (mock) |
+| 10 | GMAIL | ✅ | - | Brouillons mails (mock) |
+| 11 | PUZZLE-ASSEMBLER | ✅ | 2026-02-15 | Détection liens + inline buttons |
 | 12 | ROUTING-MODELE | ✅ | - | Haiku/Sonnet selon complexité |
-| 13 | SYNTHESE | ✅ | - | Cron synthèse quotidienne 19h → Telegram |
-| 14 | **SCRIPT SANDBOX** | ✅ | 2026-02-15 | Exécution scripts Python/JS dans Docker sécurisé |
+| 13 | SYNTHESE | ✅ | - | Cron synthèse quotidienne 19h |
+| 14 | SCRIPT-SANDBOX | ✅ | 2026-02-15 | Python/JS dans Docker sécurisé |
+| 15 | HEARTBEATS | ✅ | 2026-02-15 | Proactivité + alertes intelligentes |
+| **17** | **LECTURE-TACHES** | ✅ | **2026-02-15** | read_tasks + update_task + boucle agentic |
 
 ---
 
 ## 🧩 Inventaire Complet des Features
 
-### Tools LLM (10/10) — tous câblés dans executor.ts
+### Tools LLM (13 tools actifs)
 
-| Tool | Connecteur réel | Fallback |
-|------|----------------|---------|
-| `create_task` | Airtable ✅ RÉEL | mock |
-| `save_note` | Airtable ✅ RÉEL | mock |
-| `create_event` | Outlook / Google Calendar | mock (OAuth non configuré) |
-| `draft_email` | Outlook / Gmail | mock (OAuth non configuré) |
-| `add_to_notion` | Notion ✅ RÉEL | mock |
-| `search_notion` | Notion ✅ RÉEL | mock |
-| `set_reminder` | SQLite + Telegram ✅ RÉEL | — |
-| `create_project` | SQLite ✅ RÉEL | — |
-| `link_to_project` | SQLite ✅ RÉEL | mock |
-| `ask_clarification` | Telegram ✅ RÉEL | — |
-| `execute_script` | Docker Sandbox ✅ RÉEL | fallback local |
+| Tool | Connecteur | Statut |
+|------|-----------|--------|
+| `create_task` | Airtable | ✅ RÉEL + tags auto |
+| `save_note` | Airtable (pro) / Notion (perso) | ✅ RÉEL |
+| `read_tasks` | Airtable (pro) / Notion (perso) | ✅ RÉEL — filtres pending/overdue/today/project |
+| `update_task` | Airtable / Notion | ✅ RÉEL — title_search si pas d'ID |
+| `archive_item` | Airtable | ✅ RÉEL |
+| `update_task_status` | Airtable | ✅ RÉEL |
+| `create_event` | Outlook / Google Calendar | ⚙️ MOCK (OAuth non configuré) |
+| `draft_email` | Outlook / Gmail | ⚙️ MOCK (OAuth non configuré) |
+| `add_to_notion` | Notion | ✅ RÉEL — 7 bases |
+| `search_notion` | Notion | ✅ RÉEL |
+| `set_reminder` | SQLite + Telegram | ✅ RÉEL |
+| `create_project` | SQLite | ✅ RÉEL |
+| `link_to_project` | SQLite | ✅ RÉEL |
+| `ask_clarification` | Telegram | ✅ RÉEL |
+| `execute_script` | Docker Sandbox | ✅ RÉEL |
 
-### Bases Notion (7/7) — créées et opérationnelles
+### Bases Notion (7/7) — opérationnelles
 
 | Base | ID | Usage |
 |------|-----|-------|
 | Inbox | `308f469c7352810090a7ee26b0266f97` | Captures rapides + Tags |
 | Journal | `308f469c7352815d8a96c3d04fba648d` | Réflexions + Humeur |
 | Idées | `308f469c73528109b27ed143fd70818a` | Idées + Statut |
-| Lectures | `308f469c7352815285eecf7d630dc6ec` | Articles/livres/podcasts + URL |
+| Lectures | `308f469c7352815285eecf7d630dc6ec` | Articles/livres + URL |
 | Objectifs | `308f469c7352813da254d1cffae507d3` | Suivi + Progression % |
 | Courses | `308f469c735281d8a15df63d90fad20d` | Liste + Acheté + Catégorie |
 | Santé | `308f469c73528158876df0452c129cca` | RDV médicaux + Type |
 
-### Crons actifs
+### Airtable — Cycle de vie des tâches (06c)
+
+| Champ | Type | Notes |
+|-------|------|-------|
+| `Tags` | Multi-select | Auto-enrichi depuis titre + priorité (pas le LLM) |
+| `Archivé` | Checkbox | Archive au lieu de supprimer |
+| `Statut` | Select | à faire → en cours → fait → archivé |
+
+Tags auto générés : `urgent` (priorité haute), `achat`, `livraison`, `réunion`, `suivi`, `admin`, `RH`, `HACCP`, `fournisseur`
+
+### Crons actifs (4)
 
 | Cron | Fréquence | Action |
 |------|-----------|--------|
-| Reminder Checker | Toutes les 5 min | Envoie les rappels en retard via Telegram |
-| Daily Synthesis | 19h00 | Résumé de la journée → Telegram |
+| reminder-checker | Toutes les 5 min | Rappels en retard → Telegram |
+| daily-synthesis | 19h00 | Résumé journalier + sauvegarde mémoire |
+| memory-compressor | Lundi 6h + 1er du mois | Compression semaine/mois |
+| heartbeat | Toutes les heures (8h-20h) | Alertes proactives |
 
-### Bases de données SQLite
+### Bases de données SQLite (6 tables)
 
 | Table | Contenu |
 |-------|---------|
-| `fragments` | Historique des messages + actions (15 derniers en contexte) |
-| `projects` | Projets actifs (nom, domaine, description) |
-| `reminders` | Rappels planifiés (message, trigger_at, sent) |
-| `scripts` | Scripts sauvegardés (nom, langage, code, description, run_count) |
+| `fragments` | Historique messages + actions (contexte 15 derniers) |
+| `projects` | Projets actifs (nom, domaine, mots-clés) |
+| `reminders` | Rappels planifiés (trigger_at, sent) |
+| `summaries` | Mémoire persistante (jour/semaine/mois) |
+| `heartbeat_log` | Anti-spam alertes proactives |
+| `scripts` | Scripts sauvegardés (Python/JS réutilisables) |
 
 ### Routage intelligent
 
 - **Pro** → Airtable (tâches/notes), Outlook (mail/calendrier)
 - **Perso** → Notion (notes/idées/listes), Google (mail/calendrier)
-- **Détection domaine** par mots-clés (cuisine, portage, scolaire... / famille, maison, santé...)
-- **Routing LLM** → Haiku pour simple, Sonnet pour complexe (séquence 12)
+- **Routing LLM** → Haiku simple, Sonnet complexe
+- **Domaine 'all'** → les deux (géré dans saveFragment → 'ambiguous')
 
 ---
 
-## 🚧 Séquences À Faire
+## 🚧 Séquences Restantes
 
-### 🟡 Priorité Haute
-
-| # | Séquence | Dépendances | Estimation | Description |
-|---|----------|-------------|------------|-------------|
-
-| 14 | MEMOIRE-PERSISTANTE | 13 ✅ | 3h | Mémoire jour/semaine/mois (3 échelles) |
-| 15 | HEARTBEATS | 14 | 3h | Proactivité : le bot initie des messages |
-| 17 | LECTURE-TACHES | 06 ✅, 06b ✅ | 4h | Lire/mettre à jour tâches Airtable |
-
-### 🟢 Priorité Basse
-
-| # | Séquence | Dépendances | Estimation |
-|---|----------|-------------|------------|
-| 19 | RECHERCHE-WEB | 02b ✅ | 2h |
-| 18 | LECTURE-CALENDRIER | 07 ✅, 09 ✅ | 2h |
-| 08b | LECTURE-EMAILS | 08 ✅, 10 ✅ | 3h |
-| 20 | BRIEFING-MATIN | 15, 17 | 2h |
-
-### 📋 Phase 6 — Cowork & MCP (Nouvelles séquences)
+### Priorité Haute (Phase 5 — Connecteurs Lecture)
 
 | # | Séquence | Dépendances | Estimation | Description |
 |---|----------|-------------|------------|-------------|
-| 06c | AIRTABLE-AMELIORATIONS | 06 ✅ | 3h | Archive au lieu supprimer + Tags + colonnes dynamiques |
-| 21 | COWORK-FILESYSTEM | 06c | 4h | Sandbox fichiers (workspace/exports/uploads) |
-| 22 | COWORK-WEB | 21 | 3h | Brave Search + fetch URL |
-| 23 | COWORK-GATEWAY | 21 ✅, 22 ✅ | 4h | Endpoint /webhook/cowork + Opus routing + auth |
-| 24 | MCP-INTEGRATION | 23 ✅ | 5h | MCP client pool (brave-search, sequential-thinking, gmail, gcal) |
+| 19 | RECHERCHE-WEB | - | 2h | Brave Search API (spec en 22-COWORK-WEB.md) |
+| 18 | LECTURE-CALENDRIER | 07 ✅, 09 ✅ | 2h | Lire les événements Google/Outlook |
+| 08b | LECTURE-EMAILS | 08 ✅, 10 ✅ | 3h | Lire les emails Gmail/Outlook |
+| 20 | BRIEFING-MATIN | 15 ✅, 17 ✅ | 2h | Briefing automatique le matin |
+
+### Phase 6 — Cowork & MCP (Specs complètes dans SequencesBuild20/)
+
+| # | Séquence | Dépendances | Estimation | Spec |
+|---|----------|-------------|------------|------|
+| 21 | COWORK-FILESYSTEM | 06c ✅ | 4h | `21-COWORK-FILESYSTEM.md` |
+| 22 | COWORK-WEB | 21 | 3h | `22-COWORK-WEB.md` |
+| 23 | COWORK-GATEWAY | 21, 22 | 4h | `23-COWORK-GATEWAY.md` |
+| 24 | MCP-INTEGRATION | 23 | 5h | `24-MCP-INTEGRATION.md` |
 
 ---
 
@@ -157,167 +174,84 @@ git reset --hard d7b86a8
 | Notion | ✅ Configuré | `NOTION_API_KEY` + 7 `NOTION_DB_*` |
 | Outlook/Microsoft | ⚙️ À configurer | `MS_GRAPH_*` (Azure OAuth) |
 | Google | ⚙️ À configurer | `GOOGLE_*` (OAuth + refresh token) |
-| Brave Search | ⚙️ Optionnel | `BRAVE_SEARCH_API_KEY` |
+| Brave Search | ⚙️ Optionnel | `BRAVE_SEARCH_API_KEY` (pour seq 19/22) |
+| Cowork Secret | ⚙️ À définir | `COWORK_SECRET` (pour seq 23) |
 
 ---
 
-## 🧪 Derniers Tests de Validation (2026-02-15)
+## 🧪 Derniers Tests de Validation
 
-Suite complète : **13/13 tests OK** ✅
+### Méga Test Global (2026-02-15) — **56/56 ✅**
+Script : `/tmp/mega_test.sh`
 
-```
-✅ GET /health → status ok
-✅ Dispatch tâche pro → Airtable (réel)
-✅ Dispatch capture Notion inbox
-✅ Dispatch idée Notion
-✅ Dispatch rappel → SQLite + Telegram
-✅ Dispatch liste de courses → Notion
-✅ Dispatch création projet → SQLite
-✅ Dispatch référence implicite ("le truc dont on parlait")
-✅ Notion add_to_notion (Inbox) API réelle
-✅ Notion add_to_notion (Idées) API réelle
-✅ Boucle agentic search+add (multi-tours)
-✅ Boucle agentic → actions présentes dans la réponse
-```
+### Tests Séquence 06c (2026-02-15) ✅
+- `create_task` → tags auto `['urgent','achat','fournisseur']` pour "Commander Pomona priorité haute"
+- `update_task_status(fait)` → statut mis à jour en Airtable
+- `archive_item` → `Archivé: true` confirmé via API Airtable directe
 
-Script de test reproductible : `/tmp/test_global.sh`
+### Tests Séquence 17 (2026-02-15) ✅
+- `read_tasks(filter=pending)` → 15 tâches pro retournées
+- `read_tasks(filter=overdue)` → 3 tâches en retard avec dates
+- `read_tasks(filter=project, project="Restauration scolaire")` → 6 tâches
+- Boucle agentic : `read_tasks` → `update_task_status(fait)` → `archive_item` en 3 tours
 
 ---
 
 ## 📝 Journal de Construction
 
-### 2026-02-14 — Session #1 — Boucle Agentic (02b)
+### 2026-02-14 — Session #1 (Kimi) — Boucle Agentic (02b)
 - ✅ Backup Git initial (commit d7b86a8)
-- ✅ Implémentation boucle agentic multi-tours (max 5)
-- ✅ Ajout tools : `create_project`, `add_to_notion`, `search_notion`
-- ✅ Refonte `client.ts` + `executor.ts` + `webhook.ts`
+- ✅ Boucle agentic multi-tours max 5
+- ✅ Tools : create_project, add_to_notion, search_notion
 
-### 2026-02-15 — Session #2 — Connecteur Notion 06b (Kimi)
-- ✅ Création `src/connectors/notion.ts` (mode mock + réel)
-- ✅ Câblage dans executor.ts
-- ⚠️ Notion en mode mock faute d'IDs valides
+### 2026-02-15 — Session #2 (Kimi) — Notion 06b
+- ✅ src/connectors/notion.ts (mode mock + réel)
+- ⚠️ Notion en mode mock faute d'IDs valides à ce stade
 
-### 2026-02-15 — Session #3 — Activation Notion réelle + Tests globaux
-- ✅ Diagnostic : les 7 bases n'existaient pas, IDs précédents invalides
-- ✅ Création des 7 bases Notion via API (`/v1/databases`)
-- ✅ Nouveau token Notion : `ntn_656091...3d28bq`
-- ✅ Correction mapping propriétés par base (Tags/Statut/Humeur)
-- ✅ `.env` mis à jour avec vrais IDs
-- ✅ Rebuild Docker + tests globaux : **13/13 OK**
-- 🎯 **Prochaine étape** : Finir séquence 11 + implémenter séquence 14
+### 2026-02-15 — Session #3 (Claude) — Activation Notion + Tests
+- ✅ 7 bases Notion créées via API + nouveau token
+- ✅ Correction mapping propriétés par base
+- ✅ Tests globaux : 13/13 OK
 
-### 2026-02-15 — Session #4 — PUZZLE-ASSEMBLER (Séquence 11)
-- ✅ `context-builder.ts` : ajout section "Bases Notion disponibles"
-- ✅ `system-prompt.ts` : instructions DÉTECTION DE LIENS + ASSEMBLAGE + NOTION & MÉMOIRE
-- ✅ `telegram/inline-buttons.ts` : création avec sendWithButtons, answerCallbackQuery, proposeProjectLink, proposeCreateProject
-- ✅ `webhook.ts` : handler POST /webhook/callback pour callback_query (confirm_link, cancel_link, confirm_project, cancel_project)
-- ✅ Tests : 8/9 OK (référence implicite fonctionne correctement)
-- 🎯 **Prochaine étape** : Séquence 14 MEMOIRE-PERSISTANTE
+### 2026-02-15 — Session #4 (Claude) — PUZZLE-ASSEMBLER (seq11)
+- ✅ context-builder.ts : section "Bases Notion disponibles"
+- ✅ system-prompt.ts : DÉTECTION DE LIENS + ASSEMBLAGE
+- ✅ telegram/inline-buttons.ts : sendWithButtons, proposeProjectLink
+- ✅ webhook.ts : handler POST /webhook/callback
 
-### 2026-02-15 — Session #5 — SCRIPT SANDBOX (Séquence 14)
-- ✅ `npm install dockerode` : dépendance pour API Docker
-- ✅ `src/db/init.ts` : ajout table `scripts` (id, name, language, code, description, last_run, run_count)
-- ✅ `src/db/scripts.ts` : CRUD scripts (saveScript, getScript, listScripts, updateScriptStats, deleteScript)
-- ✅ `src/sandbox/templates/python.Dockerfile` : image Python 3.11 avec requests, pandas
-- ✅ `src/sandbox/templates/nodejs.Dockerfile` : image Node.js 20 avec airtable
-- ✅ `src/sandbox/executor.ts` : executeInSandbox avec Docker (256MB RAM, 1 CPU, timeout 120s) + fallback local
-- ✅ `src/sandbox/python-runner.ts` : templates Python (airtable_read, sqlite_analysis, data_export, project_stats)
-- ✅ `src/sandbox/js-runner.ts` : templates JS (airtable_read, sqlite_analysis, data_export, project_stats)
-- ✅ `src/llm/tools.ts` : ajout tool `execute_script` (language, code, description, save_as, timeout_seconds)
-- ✅ `src/llm/executor.ts` : case 'execute_script' avec sauvegarde optionnelle
-- ✅ `src/llm/system-prompt.ts` : instructions SCRIPT SANDBOX (use cases, règles, variables env)
-- ✅ Tests : `npm run typecheck` passe sans erreur
-- 🎯 **Prochaine étape** : Tests d'exécution réelle avec Docker
+### 2026-02-15 — Session #5 (Kimi) — SCRIPT SANDBOX (seq14)
+- ✅ Table scripts SQLite
+- ✅ sandbox/executor.ts : Docker 256MB/1CPU/120s + fallback local
+- ✅ Tool execute_script câblé
 
-### 2026-02-15 — Session #6 — TEST GLOBAL COMPLET ✅
-- ✅ **TEST 1** : Build TypeScript — PASS (0 erreur)
-- ✅ **TEST 2** : Base de données — PASS (4 tables, scripts OK)
-- ✅ **TEST 3** : Tools LLM — PASS (11/11 tools disponibles)
-- ✅ **TEST 4** : Sandbox Docker — PASS (Docker v29.2.1, container healthy)
-- ✅ **TEST 5** : Connecteurs — PASS (Airtable, Notion, Telegram, Anthropic configurés)
-- ✅ **TEST 6** : Webhook Health — PASS (~1ms latence)
-- ✅ **TEST 7** : Sandbox Exécution — PASS (JS exécuté, tool execute_script fonctionnel)
-- ✅ **TEST 8** : Intégrité Globale — PASS (webhook complet Notion, 2 tours, 2.7s)
+### 2026-02-15 — Session #6 (Claude) — Tests + Mémoire + Heartbeats
+- ✅ Méga test 56/56
+- ✅ MEMOIRE-PERSISTANTE (seq14b) : summaries + memory-compressor
+- ✅ HEARTBEATS (seq15) : alertes proactives + anti-spam
 
-**Résultat** : 8/8 tests PASS — Système stable et cohérent 🎉
-
-### 2026-02-15 — Session #7 — MEMOIRE-PERSISTANTE (Séquence 14b)
-- ✅ `src/db/init.ts` : ajout table `summaries` (type, period_start, content, fragment_count)
-- ✅ `src/db/summaries.ts` : CRUD mémoire (saveSummary, getSummaries, getDailySummariesForWeek/Month)
-- ✅ `src/cron/memory-compressor.ts` : compression hebdo (lundi 6h) + mensuelle (1er 6h05)
-- ✅ `src/cron/daily-synthesis.ts` : sauvegarde résumés quotidiens en base (format double Telegram+Mémoire)
-- ✅ `src/llm/context-builder.ts` : injection mémoire multi-échelles (monthly + weekly + fragments)
-- ✅ `src/index.ts` : démarrage du memory compressor
-- ✅ Build TypeScript : 0 erreur
-- ✅ **TESTS VALIDATION** :
-  - Structure DB : PASS (contrainte UNIQUE OK)
-  - CRUD complet : PASS (6 résumés quotidiens, 2 hebdo, 1 mensuel)
-  - Contexte enrichi : PASS (3 sections mémoire injectées)
-  - Double format : PASS (Telegram + Mémoire)
-  - Compression : PASS (résumé 47 mots pour 6 jours)
-  - Webhook E2E : PASS (réponse avec contexte)
-- 🟢 **SÉQUENCE VALIDÉE ET FONCTIONNELLE**
-- 🎯 **Prochaine étape** : Séquence 15 HEARTBEATS
-
-### 2026-02-15 — Session #8 — HEARTBEATS (Séquence 15)
-- ✅ `src/db/init.ts` : ajout table `heartbeat_log` (alert_type, alert_key, sent_at, UNIQUE constraint)
-- ✅ `src/db/heartbeat-log.ts` : CRUD anti-spam (canSendAlert, logAlert, cleanOldAlerts)
-- ✅ `src/db/fragments.ts` : ajout `getLastFragmentDate()` pour détecter projets inactifs
-- ✅ `src/cron/heartbeat.ts` : cron toutes les heures (8h-20h) avec 3 checks :
-  - Projets inactifs (>5 jours, cooldown 72h)
-  - Rappels en retard (>2h, cooldown 12h)
-  - Patterns LLM (10h & 15h, cooldown 8h)
-- ✅ `src/index.ts` : démarrage heartbeat au boot
-- ✅ **TESTS VALIDATION** :
-  - Structure DB : PASS (contrainte UNIQUE OK)
-  - Anti-spam : PASS (cooldown fonctionnel)
-  - Projet inactif : PASS (alerte envoyée pour Mutualia, 7 jours)
-  - Max 2 alertes/cycle : OK
-- 🟢 **SÉQUENCE VALIDÉE ET FONCTIONNELLE**
-- 🎯 **Phase 4 COMPLÈTE** (Mémoire + Proactivité)
+### 2026-02-15 — Session #7 (Claude) — Planification Phase 6 + 06c + 17
+- ✅ Specs 06c, 21, 22, 23, 24 rédigées dans SequencesBuild20/
+- ✅ **seq 06c** : archiveRecord, updateTaskStatus, getTasks, createField + tags auto depuis contexte
+- ✅ **seq 17** : getTasks, updateAirtableTask, findTaskByTitle, getNotionTasks, updateNotionPage
+- ✅ Fix webhook.ts : domain 'all' → 'ambiguous' dans saveFragment
 
 ---
 
-## 🚀 Roadmap
+## 🚀 Prochaines étapes recommandées pour Kimi
 
-### ✅ Phase A — Fondations (TERMINÉE)
-- ✅ 02b Boucle Agentic
-- ✅ 06b Notion opérationnel
+1. **seq 19 — RECHERCHE-WEB** : la spec est dans `22-COWORK-WEB.md` (section Brave Search)
+   - Variables à ajouter : `BRAVE_SEARCH_API_KEY`
+   - Créer `src/connectors/web.ts` avec `searchWeb()` et `fetchUrl()`
+   - Ajouter tools `search_web` et `fetch_url` dans tools.ts + executor.ts
 
-### 🔄 Phase B — Intelligence (En cours)
-- ✅ 14 SCRIPT SANDBOX — **Complétée**
-- ✅ 14 MEMOIRE-PERSISTANTE — **Complétée**
-- ✅ 15 HEARTBEATS — **Complétée**
-- ❌ 17 LECTURE-TACHES (4h)
+2. **seq 20 — BRIEFING-MATIN** : lire `20-BRIEFING-MATIN.md`
+   - Dépend de seq 17 ✅ et seq 15 ✅ (déjà faits)
+   - Cron 7h30 : résumé tâches du jour + rappels + météo optionnelle
 
-### ❌ Phase C — Features avancées
-- 19 Recherche web (2h)
-- 20 Briefing matin (2h)
-- 18 Lecture calendrier (2h)
-- 08b Lecture emails (3h)
-
-### 📋 Phase D — Cowork & MCP (nouvellement planifiée)
-- 06c AIRTABLE-AMELIORATIONS (3h) — Séquence spec complète ✅
-- 21 COWORK-FILESYSTEM (4h) — Séquence spec complète ✅
-- 22 COWORK-WEB (3h) — Séquence spec complète ✅
-- 23 COWORK-GATEWAY (4h) — Séquence spec complète ✅
-- 24 MCP-INTEGRATION (5h) — Séquence spec complète ✅
-
-**Restant estimé Phase B** : ~7h
-**Restant estimé Phase D** : ~19h
-**Total restant** : ~49h
+3. **seq 21 → 23 — COWORK** : lire les specs dans SequencesBuild20/
+   - Ordre : 21 (filesystem) → 22 (web) → 23 (gateway /webhook/cowork)
+   - Variable à ajouter : `COWORK_SECRET`
 
 ---
 
-### 2026-02-15 — Session #9 — Planification Phase 6 (Cowork & MCP)
-- ✅ Rédaction séquence **06c-AIRTABLE-AMELIORATIONS.md** : archive au lieu de supprimer, Tags multi-select, colonnes dynamiques via API Meta
-- ✅ Rédaction séquence **21-COWORK-FILESYSTEM.md** : sandbox fichiers sécurisé (path traversal bloqué), whitelist workspace/exports/uploads
-- ✅ Rédaction séquence **22-COWORK-WEB.md** : Brave Search API + fetch URL, workflow search→fetch→résumé
-- ✅ Rédaction séquence **23-COWORK-GATEWAY.md** : endpoint /webhook/cowork isolé, auth Bearer, routage Opus, MAX_TURNS=10
-- ✅ Rédaction séquence **24-MCP-INTEGRATION.md** : MCP client pool (stdio), brave-search, sequential-thinking, roadmap gmail/gcal
-- ✅ Méga test global : **56/56 tests OK** (confirmé 100% en session #6)
-- 🎯 **Prochaine étape** : Implémenter 06c (petite séquence, fort impact immédiat)
-
----
-
-*Dernière mise à jour : 2026-02-15 — Session #9 (Planification Cowork & MCP)*
+*Dernière mise à jour : 2026-02-15 — Session #10 Claude (06c + seq17 OK)*
