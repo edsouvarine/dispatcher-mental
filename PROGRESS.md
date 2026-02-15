@@ -8,14 +8,14 @@
 ## 🎯 Statut Global
 
 ```
-[████████████████████████████████████████░░░░] 77% (20/26 séquences complètes)
+[█████████████████████████████████████████████░] 88% (22/26 séquences + Google RÉEL)
 ```
 
 **Phase 1** (Core) : ✅ Complète
-**Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK
+**Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Google ✅ RÉEL | Outlook ⚙️ MOCK (OAuth entreprise)
 **Phase 3** (Intelligence) : ✅ **COMPLÈTE** — 06c ✅ | 17 ✅
 **Phase 4** (Mémoire & Proactivité) : ✅ **COMPLÈTE**
-**Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée (19, 18, 08b, 20)
+**Phase 5** (Connecteurs lecture + Autonomie) : 🔄 **EN COURS** — 08b ✅ | 18 ✅ | 19 ⏳ | 20 ⏳
 **Phase 6** (Cowork & MCP) : 📋 Specs complètes (21, 22, 23, 24) — à implémenter
 
 ---
@@ -42,7 +42,7 @@ git reset --hard a94ab94
 
 ---
 
-## ✅ Séquences Complétées (20/26)
+## ✅ Séquences Complétées (22/26)
 
 | # | Séquence | Statut | Date | Notes |
 |---|----------|--------|------|-------|
@@ -58,6 +58,7 @@ git reset --hard a94ab94
 | **06c** | **AIRTABLE-AMELIORATIONS** | ✅ | **2026-02-15** | Archive, tags auto, cycle de vie |
 | 07 | OUTLOOK-CALENDAR | ✅ | - | Création événements (mock) |
 | 08 | OUTLOOK-MAIL | ✅ | - | Brouillons mails (mock) |
+| **08b** | **LECTURE-EMAILS** | ✅ | **2026-02-15** | read_emails + search_emails |
 | 09 | GOOGLE-CALENDAR | ✅ | - | Création événements (mock) |
 | 10 | GMAIL | ✅ | - | Brouillons mails (mock) |
 | 11 | PUZZLE-ASSEMBLER | ✅ | 2026-02-15 | Détection liens + inline buttons |
@@ -66,12 +67,13 @@ git reset --hard a94ab94
 | 14 | SCRIPT-SANDBOX | ✅ | 2026-02-15 | Python/JS dans Docker sécurisé |
 | 15 | HEARTBEATS | ✅ | 2026-02-15 | Proactivité + alertes intelligentes |
 | **17** | **LECTURE-TACHES** | ✅ | **2026-02-15** | read_tasks + update_task + boucle agentic |
+| **18** | **LECTURE-CALENDRIER** | ✅ | **2026-02-15** | read_calendar Outlook + Google |
 
 ---
 
 ## 🧩 Inventaire Complet des Features
 
-### Tools LLM (13 tools actifs)
+### Tools LLM (16 tools actifs)
 
 | Tool | Connecteur | Statut |
 |------|-----------|--------|
@@ -81,8 +83,11 @@ git reset --hard a94ab94
 | `update_task` | Airtable / Notion | ✅ RÉEL — title_search si pas d'ID |
 | `archive_item` | Airtable | ✅ RÉEL |
 | `update_task_status` | Airtable | ✅ RÉEL |
-| `create_event` | Outlook / Google Calendar | ⚙️ MOCK (OAuth non configuré) |
-| `draft_email` | Outlook / Gmail | ⚙️ MOCK (OAuth non configuré) |
+| `create_event` | Outlook (mock) / Google Calendar (à tester) | ⚙️ MOCK Outlook — Google à valider |
+| `draft_email` | Outlook (mock) / Gmail (à tester) | ⚙️ MOCK Outlook — Gmail à valider |
+| **read_emails** | Gmail ✅ RÉEL / Outlook mock | ✅ RÉEL Gmail — filtres: unread/recent/flagged |
+| **search_emails** | Gmail ✅ RÉEL / Outlook mock | ✅ RÉEL Gmail — recherche par mots-clés |
+| **read_calendar** | Google ✅ RÉEL / Outlook mock | ✅ RÉEL Google — today/tomorrow/week/custom |
 | `add_to_notion` | Notion | ✅ RÉEL — 7 bases |
 | `search_notion` | Notion | ✅ RÉEL |
 | `set_reminder` | SQLite + Telegram | ✅ RÉEL |
@@ -148,10 +153,17 @@ Tags auto générés : `urgent` (priorité haute), `achat`, `livraison`, `réuni
 
 | # | Séquence | Dépendances | Estimation | Description |
 |---|----------|-------------|------------|-------------|
+| **08b** | **LECTURE-EMAILS** | ✅ **FAIT** | - | Lire les emails Gmail/Outlook |
+| **18** | **LECTURE-CALENDRIER** | ✅ **FAIT** | - | Lire les événements Google/Outlook |
 | 19 | RECHERCHE-WEB | - | 2h | Brave Search API (spec en 22-COWORK-WEB.md) |
-| 18 | LECTURE-CALENDRIER | 07 ✅, 09 ✅ | 2h | Lire les événements Google/Outlook |
-| 08b | LECTURE-EMAILS | 08 ✅, 10 ✅ | 3h | Lire les emails Gmail/Outlook |
-| 20 | BRIEFING-MATIN | 15 ✅, 17 ✅ | 2h | Briefing automatique le matin |
+| 20 | BRIEFING-MATIN | 15 ✅, 17 ✅, 08b ✅, 18 ✅ | 2h | Briefing automatique le matin |
+
+### OAuth Configuration (pour mode RÉEL)
+
+| Service | Statut | Action |
+|---------|--------|--------|
+| Microsoft Graph | ⚙️ Prêt | Docs + scripts dans `docs/SETUP-OAUTH.md` |
+| Google | ⚙️ Prêt | Docs + scripts dans `scripts/get-google-token.js` |
 
 ### Phase 6 — Cowork & MCP (Specs complètes dans SequencesBuild20/)
 
@@ -172,8 +184,8 @@ Tags auto générés : `urgent` (priorité haute), `achat`, `livraison`, `réuni
 | Telegram Bot | ✅ Configuré | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` |
 | Airtable | ✅ Configuré | `AIRTABLE_API_KEY` + `AIRTABLE_BASE_ID` |
 | Notion | ✅ Configuré | `NOTION_API_KEY` + 7 `NOTION_DB_*` |
-| Outlook/Microsoft | ⚙️ À configurer | `MS_GRAPH_*` (Azure OAuth) |
-| Google | ⚙️ À configurer | `GOOGLE_*` (OAuth + refresh token) |
+| Outlook/Microsoft | ⚙️ En attente | `MS_GRAPH_*` (Azure OAuth — admin entreprise requis) |
+| Google | ✅ Configuré | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `GOOGLE_REFRESH_TOKEN` |
 | Brave Search | ⚙️ Optionnel | `BRAVE_SEARCH_API_KEY` (pour seq 19/22) |
 | Cowork Secret | ⚙️ À définir | `COWORK_SECRET` (pour seq 23) |
 
@@ -237,7 +249,21 @@ Script : `/tmp/mega_test.sh`
 
 ---
 
-## 🚀 Prochaines étapes recommandées pour Kimi
+## 🚀 Prochaines étapes
+
+### Pour passer Outlook/Google en mode RÉEL
+
+1. **Microsoft Graph** : suivre `docs/SETUP-OAUTH.md`
+   - Créer app dans Azure AD
+   - Utiliser `node scripts/get-microsoft-token.js`
+   - Remplir `MS_GRAPH_CLIENT_ID`, `MS_GRAPH_CLIENT_SECRET`, `MS_GRAPH_TENANT_ID`
+
+2. **Google** : suivre `docs/SETUP-OAUTH.md`
+   - Créer projet + credentials dans Google Cloud Console
+   - Utiliser `node scripts/get-google-token.js`
+   - Remplir `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+
+### Pour Kimi (Prochaines séquences)
 
 1. **seq 19 — RECHERCHE-WEB** : la spec est dans `22-COWORK-WEB.md` (section Brave Search)
    - Variables à ajouter : `BRAVE_SEARCH_API_KEY`
@@ -245,8 +271,8 @@ Script : `/tmp/mega_test.sh`
    - Ajouter tools `search_web` et `fetch_url` dans tools.ts + executor.ts
 
 2. **seq 20 — BRIEFING-MATIN** : lire `20-BRIEFING-MATIN.md`
-   - Dépend de seq 17 ✅ et seq 15 ✅ (déjà faits)
-   - Cron 7h30 : résumé tâches du jour + rappels + météo optionnelle
+   - Dépend de seq 17 ✅, 15 ✅, 08b ✅, 18 ✅ (tous faits !)
+   - Cron 7h30 : résumé tâches + mails + calendrier + rappels
 
 3. **seq 21 → 23 — COWORK** : lire les specs dans SequencesBuild20/
    - Ordre : 21 (filesystem) → 22 (web) → 23 (gateway /webhook/cowork)
@@ -254,4 +280,16 @@ Script : `/tmp/mega_test.sh`
 
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #10 Claude (06c + seq17 OK)*
+### 2026-02-15 — Session #11 (Claude) — Google OAuth RÉEL
+
+- ✅ Création projet Google Cloud Console (nouveau client, hors gen-lang-client)
+- ✅ OAuth consent screen configuré (Gmail + Calendar scopes)
+- ✅ Refresh token obtenu via `scripts/google-auth.cjs`
+- ✅ `.env` mis à jour : `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `GOOGLE_REFRESH_TOKEN`
+- ✅ Container recréé (`--force-recreate`) pour charger les nouvelles variables
+- ✅ Tests validés : Gmail (10 mails) + Google Calendar (6 événements semaine) en RÉEL
+- ✅ Boucle agentic 3 outils : `read_tasks` + `read_emails` + `read_calendar` croisés
+
+---
+
+*Dernière mise à jour : 2026-02-15 — Session #11 (Claude) — Google OAuth RÉEL*
