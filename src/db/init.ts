@@ -52,6 +52,19 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_fragments_recent ON fragments(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_fragments_project ON fragments(linked_project);
     CREATE INDEX IF NOT EXISTS idx_reminders_pending ON reminders(trigger_at) WHERE sent = FALSE;
+    
+    CREATE TABLE IF NOT EXISTS scripts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      language TEXT CHECK(language IN ('python','javascript')),
+      code TEXT NOT NULL,
+      description TEXT,
+      last_run DATETIME,
+      run_count INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_scripts_name ON scripts(name);
   `);
   
   // Pré-remplir les projets actifs

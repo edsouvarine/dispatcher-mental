@@ -9,6 +9,8 @@ import { sendTelegramMessage } from '../telegram/sender.js';
 import { resolveDate } from '../utils/dates.js';
 import { addProject, getActiveProjects } from '../db/projects.js';
 import { addToNotion, searchNotion } from '../connectors/notion.js';
+import { executeInSandbox, executeInSandboxFallback } from '../sandbox/executor.js';
+import { saveScript, updateScriptStats } from '../db/scripts.js';
 import dayjs from 'dayjs';
 
 /**
@@ -105,6 +107,9 @@ export async function executeSingleTool(toolName: string, params: any, userId: s
 
       case 'search_notion':
         return await executeSearchNotion(params);
+
+      case 'execute_script':
+        return await executeScript(params);
         
       default:
         console.warn(`[TOOL] Unknown tool: ${toolName}`);
@@ -394,5 +399,76 @@ async function executeSearchNotion(params) {
   } catch (err) {
     console.error('[TOOL] search_notion failed:', err.message);
     return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Exécute un script dans un sandbox Docker sécurisé
+ */
+async function executeScript(params: {
+  language: 'python' | 'javascript';
+  code: string;
+  description: string;
+  save_as?: string;
+  timeout_seconds?: number;
+}) {
+  console.log(`[TOOL] execute_script: ${params.description} (${params.language})`);
+  
+  try {
+    // Déterminer si Docker est disponible (vérif simple)
+    let useDocker = true;
+    try {
+      const { execSync } = await import('child_process');
+      execSync('docker ps', { stdio: 'ignore' });
+    } catch {
+      console.warn('[Sandbox] Docker non disponible, utilisation du fallback');
+      useDocker = false;
+    }
+
+    // Exécuter le script
+    const result = useDocker 
+      ? await executeInSandbox({
+          language: params.language,
+          code: params.code,
+          timeout: Math.min(params.timeout_seconds || 30, 120)
+        })
+      : await executeInSandboxFallback({
+          language: params.language,
+          code: params.code,
+          timeout: Math.min(params.timeout_seconds || 30, 120)
+        });
+
+    // Sauvegarder si demandé et succès
+    if (params.save_as && result.success) {
+      try {
+        saveScript({
+          name: params.save_as,
+          language: params.language,
+          code: params.code,
+          description: params.description
+        });
+        updateScriptStats(params.save_as);
+        console.log(`[Sandbox] Script sauvegardé: ${params.save_as}`);
+      } catch (saveErr) {
+        console.warn('[Sandbox] Erreur sauvegarde script:', saveErr.message);
+      }
+    }
+
+    return {
+      success: result.success,
+      output: result.output,
+      error: result.error,
+      description: params.description,
+      saved_as: params.save_as || null,
+      language: params.language
+    };
+
+  } catch (err) {
+    console.error('[TOOL] execute_script failed:', err.message);
+    return {
+      success: false,
+      error: `Sandbox error: ${err.message}`,
+      description: params.description
+    };
   }
 }

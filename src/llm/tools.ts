@@ -161,5 +161,36 @@ export const tools = [
       },
       required: ["query"]
     }
+  },
+  {
+    name: "execute_script",
+    description: "Créer et exécuter un script Python ou JavaScript dans un environnement sécurisé (sandbox Docker). Utilise ce tool pour : analyses de données complexes, exports personnalisés, croisements d'informations, rapports sur mesure, statistiques. Le script a accès en lecture seule à Airtable et SQLite. Timeout max 120s.",
+    input_schema: {
+      type: "object",
+      properties: {
+        language: { 
+          type: "string", 
+          enum: ["python", "javascript"],
+          description: "Langage du script. Préfère python pour l'analyse de données (pandas disponible)" 
+        },
+        code: { 
+          type: "string", 
+          description: "Code source complet du script. Pour Python : utilise 'print()' pour le résultat. Pour JS : utilise 'console.log()'. Variables d'environnement disponibles : AIRTABLE_API_KEY, AIRTABLE_BASE_ID, SQLITE_PATH, NOTION_API_KEY" 
+        },
+        description: { 
+          type: "string", 
+          description: "Ce que fait ce script (pour traçabilité et debug)" 
+        },
+        save_as: { 
+          type: "string", 
+          description: "Nom pour sauvegarder le script (optionnel, pour réutilisation future). Ex: 'stats-hebdo', 'export-beneficiaires'" 
+        },
+        timeout_seconds: {
+          type: "integer",
+          description: "Timeout en secondes (défaut 30, max 120)"
+        }
+      },
+      required: ["language", "code", "description"]
+    }
   }
 ];

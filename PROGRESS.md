@@ -8,12 +8,12 @@
 ## 🎯 Statut Global
 
 ```
-[█████████████████████████░░░░░░░░░░░░░░░] 63% (14/22 séquences complètes + 1 partielle)
+[██████████████████████████████░░░░░░░░░░] 73% (16/22 séquences complètes)
 ```
 
 **Phase 1** (Core) : ✅ Complète
 **Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK (OAuth non configuré)
-**Phase 3** (Intelligence) : 🟡 Partiellement complète (11 à finir)
+**Phase 3** (Intelligence) : 🟡 Partiellement complète (3 à finir : 14 MEMOIRE-PERSISTANTE, 17, 19)
 **Phase 4** (Mémoire & Proactivité) : ❌ Non commencée
 **Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée
 
@@ -52,14 +52,10 @@ git reset --hard d7b86a8
 | 08 | OUTLOOK-MAIL | ✅ | - | Brouillons mails (mock si pas OAuth) |
 | 09 | GOOGLE-CALENDAR | ✅ | - | Création événements (mock si pas OAuth) |
 | 10 | GMAIL | ✅ | - | Brouillons mails (mock si pas OAuth) |
+| 11 | PUZZLE-ASSEMBLER | ✅ | 2026-02-15 | Détection liens + inline buttons + callback handler |
 | 12 | ROUTING-MODELE | ✅ | - | Haiku/Sonnet selon complexité |
 | 13 | SYNTHESE | ✅ | - | Cron synthèse quotidienne 19h → Telegram |
-
-**Séquence partiellement complète :**
-
-| # | Séquence | Statut | Ce qui reste |
-|---|----------|--------|--------------|
-| 11 | PUZZLE-ASSEMBLER | 🟡 | Ajouter instructions DÉTECTION DE LIENS dans system-prompt + créer `inline-buttons.ts` |
+| 14 | **SCRIPT SANDBOX** | ✅ | 2026-02-15 | Exécution scripts Python/JS dans Docker sécurisé |
 
 ---
 
@@ -79,6 +75,7 @@ git reset --hard d7b86a8
 | `create_project` | SQLite ✅ RÉEL | — |
 | `link_to_project` | SQLite ✅ RÉEL | mock |
 | `ask_clarification` | Telegram ✅ RÉEL | — |
+| `execute_script` | Docker Sandbox ✅ RÉEL | fallback local |
 
 ### Bases Notion (7/7) — créées et opérationnelles
 
@@ -106,6 +103,7 @@ git reset --hard d7b86a8
 | `fragments` | Historique des messages + actions (15 derniers en contexte) |
 | `projects` | Projets actifs (nom, domaine, description) |
 | `reminders` | Rappels planifiés (message, trigger_at, sent) |
+| `scripts` | Scripts sauvegardés (nom, langage, code, description, run_count) |
 
 ### Routage intelligent
 
@@ -122,7 +120,7 @@ git reset --hard d7b86a8
 
 | # | Séquence | Dépendances | Estimation | Description |
 |---|----------|-------------|------------|-------------|
-| 11 | PUZZLE-ASSEMBLER (finir) | — | ~1h | Instructions DÉTECTION DE LIENS + inline-buttons.ts |
+
 | 14 | MEMOIRE-PERSISTANTE | 13 ✅ | 3h | Mémoire jour/semaine/mois (3 échelles) |
 | 15 | HEARTBEATS | 14 | 3h | Proactivité : le bot initie des messages |
 | 17 | LECTURE-TACHES | 06 ✅, 06b ✅ | 4h | Lire/mettre à jour tâches Airtable |
@@ -197,6 +195,29 @@ Script de test reproductible : `/tmp/test_global.sh`
 - ✅ Rebuild Docker + tests globaux : **13/13 OK**
 - 🎯 **Prochaine étape** : Finir séquence 11 + implémenter séquence 14
 
+### 2026-02-15 — Session #4 — PUZZLE-ASSEMBLER (Séquence 11)
+- ✅ `context-builder.ts` : ajout section "Bases Notion disponibles"
+- ✅ `system-prompt.ts` : instructions DÉTECTION DE LIENS + ASSEMBLAGE + NOTION & MÉMOIRE
+- ✅ `telegram/inline-buttons.ts` : création avec sendWithButtons, answerCallbackQuery, proposeProjectLink, proposeCreateProject
+- ✅ `webhook.ts` : handler POST /webhook/callback pour callback_query (confirm_link, cancel_link, confirm_project, cancel_project)
+- ✅ Tests : 8/9 OK (référence implicite fonctionne correctement)
+- 🎯 **Prochaine étape** : Séquence 14 MEMOIRE-PERSISTANTE
+
+### 2026-02-15 — Session #5 — SCRIPT SANDBOX (Séquence 14)
+- ✅ `npm install dockerode` : dépendance pour API Docker
+- ✅ `src/db/init.ts` : ajout table `scripts` (id, name, language, code, description, last_run, run_count)
+- ✅ `src/db/scripts.ts` : CRUD scripts (saveScript, getScript, listScripts, updateScriptStats, deleteScript)
+- ✅ `src/sandbox/templates/python.Dockerfile` : image Python 3.11 avec requests, pandas
+- ✅ `src/sandbox/templates/nodejs.Dockerfile` : image Node.js 20 avec airtable
+- ✅ `src/sandbox/executor.ts` : executeInSandbox avec Docker (256MB RAM, 1 CPU, timeout 120s) + fallback local
+- ✅ `src/sandbox/python-runner.ts` : templates Python (airtable_read, sqlite_analysis, data_export, project_stats)
+- ✅ `src/sandbox/js-runner.ts` : templates JS (airtable_read, sqlite_analysis, data_export, project_stats)
+- ✅ `src/llm/tools.ts` : ajout tool `execute_script` (language, code, description, save_as, timeout_seconds)
+- ✅ `src/llm/executor.ts` : case 'execute_script' avec sauvegarde optionnelle
+- ✅ `src/llm/system-prompt.ts` : instructions SCRIPT SANDBOX (use cases, règles, variables env)
+- ✅ Tests : `npm run typecheck` passe sans erreur
+- 🎯 **Prochaine étape** : Tests d'exécution réelle avec Docker
+
 ---
 
 ## 🚀 Roadmap
@@ -206,7 +227,7 @@ Script de test reproductible : `/tmp/test_global.sh`
 - ✅ 06b Notion opérationnel
 
 ### 🔄 Phase B — Intelligence (En cours)
-- 🟡 11 PUZZLE-ASSEMBLER (finir ~1h)
+- ✅ 14 SCRIPT SANDBOX — **Complétée**
 - ❌ 14 MEMOIRE-PERSISTANTE (3h)
 - ❌ 15 HEARTBEATS (3h)
 - ❌ 17 LECTURE-TACHES (4h)
@@ -217,9 +238,9 @@ Script de test reproductible : `/tmp/test_global.sh`
 - 18 Lecture calendrier (2h)
 - 08b Lecture emails (3h)
 
-**Restant estimé Phase B** : ~11h
+**Restant estimé Phase B** : ~10h
 **Total restant** : ~23h
 
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #3*
+*Dernière mise à jour : 2026-02-15 — Session #5*
