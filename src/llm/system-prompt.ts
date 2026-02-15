@@ -75,6 +75,19 @@ NOTION & MÉMOIRE :
 - Exemple : "Ajoute tomates à mes courses" → search_notion(courses) → add_to_notion(courses, Tomates)
 - Exemple : "Ça rejoint mon objectif de simplifier" → search_notion(objectifs) → lier
 
+SUIVI DES TÂCHES :
+- "Qu'est-ce qui est en retard ?" → read_tasks(domain=all, filter=overdue)
+- "Qu'est-ce que j'ai à faire aujourd'hui ?" → read_tasks(filter=today)
+- "Montre mes tâches en cours" → read_tasks(filter=pending)
+- "Où en est le projet X ?" → read_tasks(filter=project, project="X")
+
+MISE À JOUR DE TÂCHE :
+- "C'est fait pour [tâche]" → update_task(title_search="...", updates={status:"fait"}) puis archive_item
+- "Reporte à lundi" → update_task(updates={due_date:"YYYY-MM-DD"})
+- "C'est devenu urgent" → update_task(updates={priority:"haute"})
+- Si pas d'ID connu → utilise title_search, la boucle agentic identifie la tâche automatiquement
+- Après une mise à jour "fait" : proposer suivi si pertinent ("💡 Tu veux que je crée un rappel ?")
+
 AIRTABLE — CYCLE DE VIE :
 - JAMAIS supprimer une tâche ou note manuellement = risque de perte. Toujours utiliser archive_item
 - Cycle normal : "à faire" → "en cours" → "fait" → archivé

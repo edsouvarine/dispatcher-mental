@@ -1,14 +1,14 @@
 import { callLLM } from './client.js';
 import { CONFIG } from '../config/index.js';
 import { addReminder } from '../db/reminders.js';
-import { createTask, createNote, archiveRecord, updateTaskStatus } from '../connectors/airtable.js';
+import { createTask, createNote, archiveRecord, updateTaskStatus, getTasks, updateAirtableTask, findTaskByTitle } from '../connectors/airtable.js';
 import { createOutlookEvent, createOutlookDraft } from '../connectors/msgraph-calendar.js';
 import { createGoogleEvent } from '../connectors/google-calendar.js';
 import { createGmailDraft } from '../connectors/google-mail.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
 import { resolveDate } from '../utils/dates.js';
 import { addProject, getActiveProjects } from '../db/projects.js';
-import { addToNotion, searchNotion } from '../connectors/notion.js';
+import { addToNotion, searchNotion, getNotionTasks, updateNotionPage } from '../connectors/notion.js';
 import { executeInSandbox, executeInSandboxFallback } from '../sandbox/executor.js';
 import { saveScript, updateScriptStats } from '../db/scripts.js';
 import dayjs from 'dayjs';
@@ -107,6 +107,12 @@ export async function executeSingleTool(toolName: string, params: any, userId: s
 
       case 'search_notion':
         return await executeSearchNotion(params);
+
+      case 'read_tasks':
+        return await executeReadTasks(params);
+
+      case 'update_task':
+        return await executeUpdateTask(params);
 
       case 'archive_item':
         return await executeArchiveItem(params);
@@ -430,6 +436,69 @@ async function executeSearchNotion(params) {
   } catch (err) {
     console.error('[TOOL] search_notion failed:', err.message);
     return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Lit les tâches depuis Airtable (pro) et/ou Notion (perso)
+ */
+async function executeReadTasks(params: {
+  domain: 'pro' | 'perso' | 'all';
+  filter: 'pending' | 'overdue' | 'today' | 'project' | 'all';
+  project?: string;
+  limit?: number;
+}) {
+  const allTasks: any[] = [];
+
+  if (params.domain === 'pro' || params.domain === 'all') {
+    const proTasks = await getTasks({
+      filter: params.filter === 'pending' ? 'pending' : params.filter as any,
+      project: params.project,
+      limit: params.limit || 15
+    });
+    allTasks.push(...proTasks.map(t => ({ ...t, source: 'airtable' })));
+  }
+
+  if (params.domain === 'perso' || params.domain === 'all') {
+    const persoTasks = await getNotionTasks({
+      filter: ['pending', 'project'].includes(params.filter) ? 'all' : params.filter as any,
+      limit: params.limit || 15
+    });
+    allTasks.push(...persoTasks.map(t => ({ ...t, source: 'notion' })));
+  }
+
+  return { success: true, count: allTasks.length, tasks: allTasks };
+}
+
+/**
+ * Met à jour une tâche Airtable ou Notion
+ */
+async function executeUpdateTask(params: {
+  domain: 'pro' | 'perso';
+  task_id?: string;
+  title_search?: string;
+  updates: { status?: string; priority?: string; due_date?: string; project?: string };
+}) {
+  let taskId = params.task_id;
+
+  // Résolution par titre si pas d'ID
+  if (!taskId && params.title_search) {
+    if (params.domain === 'pro') {
+      const found = await findTaskByTitle(params.title_search);
+      if (found.length === 0) return { success: false, error: `Aucune tâche trouvée pour "${params.title_search}"` };
+      if (found.length > 1) return { success: false, error: 'Plusieurs tâches correspondent', matches: found };
+      taskId = found[0].id;
+    }
+  }
+
+  if (!taskId) return { success: false, error: "ID ou titre requis pour identifier la tâche" };
+
+  if (params.domain === 'pro') {
+    const result = await updateAirtableTask(taskId, params.updates);
+    return { success: true, service: 'airtable', ...result };
+  } else {
+    const result = await updateNotionPage(taskId, params.updates);
+    return { success: true, service: 'notion', ...result };
   }
 }
 

@@ -163,6 +163,66 @@ export const tools = [
     }
   },
   {
+    name: "read_tasks",
+    description: "Lire les tâches existantes. Pro → Airtable, Perso → Notion. Utiliser pour : voir ce qui est en cours, vérifier les retards, faire un point sur un projet, préparer un briefing.",
+    input_schema: {
+      type: "object",
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["pro", "perso", "all"],
+          description: "pro → Airtable, perso → Notion, all → les deux"
+        },
+        filter: {
+          type: "string",
+          enum: ["pending", "overdue", "today", "project", "all"],
+          description: "pending = à faire + en cours, overdue = deadline dépassée, today = deadline aujourd'hui, project = filtre par projet, all = toutes les tâches actives"
+        },
+        project: {
+          type: "string",
+          description: "Nom du projet (nécessaire si filter=project)"
+        },
+        limit: {
+          type: "integer",
+          description: "Nombre max de tâches (défaut 15)"
+        }
+      },
+      required: ["domain", "filter"]
+    }
+  },
+  {
+    name: "update_task",
+    description: "Mettre à jour une tâche existante : statut, priorité, deadline, projet. Utiliser quand Nico dit 'c'est fait', 'reporte à...', 'c'est devenu urgent'. Si pas d'ID connu, utiliser title_search pour trouver la tâche.",
+    input_schema: {
+      type: "object",
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["pro", "perso"],
+          description: "pro → Airtable, perso → Notion"
+        },
+        task_id: {
+          type: "string",
+          description: "ID de la tâche à modifier (récupéré via read_tasks)"
+        },
+        title_search: {
+          type: "string",
+          description: "Si pas d'ID, recherche par titre (match partiel)"
+        },
+        updates: {
+          type: "object",
+          properties: {
+            status:   { type: "string", enum: ["à faire", "en cours", "fait"] },
+            priority: { type: "string", enum: ["haute", "moyenne", "basse"] },
+            due_date: { type: "string", description: "Nouvelle deadline YYYY-MM-DD" },
+            project:  { type: "string", description: "Nouveau projet lié" }
+          }
+        }
+      },
+      required: ["domain", "updates"]
+    }
+  },
+  {
     name: "archive_item",
     description: "Archiver une tâche ou note Airtable au lieu de la supprimer. Utiliser quand le travail est fait ou l'info obsolète. Ne jamais supprimer — toujours archiver.",
     input_schema: {

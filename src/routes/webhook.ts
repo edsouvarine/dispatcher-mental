@@ -239,7 +239,7 @@ router.post('/telegram', async (req, res, next) => {
       messageText: message.text,
       parsedIntent: JSON.stringify(result.actions.map((a: {tool: string}) => a.tool)),
       actionsTaken: JSON.stringify(result.actions),
-      domain: (result.actions[0] as any)?.params?.domain || 'ambiguous',
+      domain: (['pro', 'perso'].includes((result.actions[0] as any)?.params?.domain) ? (result.actions[0] as any).params.domain : 'ambiguous'),
       linkedProject: (result.actions.find((a: any) => a.params?.project) as any)?.params?.project || null
     });
 

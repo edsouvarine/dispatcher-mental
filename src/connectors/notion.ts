@@ -236,6 +236,106 @@ export function resetMock(): void {
   console.log('[NOTION MOCK] Bases réinitialisées');
 }
 
+/**
+ * Lit les entrées récentes d'une base Notion (pour suivi tâches/captures)
+ */
+export async function getNotionTasks({
+  filter,
+  limit = 15
+}: {
+  filter: 'pending' | 'overdue' | 'today' | 'all';
+  limit?: number;
+}): Promise<Array<{ id: string; title: string; tags: string[]; date: string | null; url: string; database: string }>> {
+  if (!isNotionConfigured()) return [];
+
+  const today = new Date().toISOString().split('T')[0];
+  const dbId = CONFIG.notionDatabases['inbox'];
+  if (!dbId) return [];
+
+  const filterBlock: any = filter === 'overdue'
+    ? { and: [{ property: 'Date', date: { before: today } }, { property: 'Date', date: { is_not_empty: true } }] }
+    : filter === 'today'
+    ? { property: 'Date', date: { equals: today } }
+    : undefined;
+
+  try {
+    const body: any = { page_size: limit, sorts: [{ timestamp: 'created_time', direction: 'descending' }] };
+    if (filterBlock) body.filter = filterBlock;
+
+    const response = await fetch(`${NOTION_API_BASE}/databases/${dbId}/query`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${CONFIG.notionApiKey}`,
+        'Notion-Version': '2022-06-28',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) throw new Error(`Notion query error: ${response.status}`);
+
+    const data = await response.json() as { results: any[] };
+    return data.results.map((r: any) => ({
+      id: r.id,
+      title: r.properties?.Nom?.title?.[0]?.text?.content || 'Sans titre',
+      tags: r.properties?.Tags?.multi_select?.map((t: any) => t.name) || [],
+      date: r.properties?.Date?.date?.start || null,
+      url: r.url,
+      database: 'inbox'
+    }));
+  } catch (err) {
+    console.error(`[NOTION] getNotionTasks error: ${err.message}`);
+    return [];
+  }
+}
+
+/**
+ * Met à jour les propriétés d'une page Notion
+ */
+export async function updateNotionPage(
+  pageId: string,
+  updates: { status?: string; due_date?: string; priority?: string }
+): Promise<{ success: boolean; id?: string; url?: string; error?: string }> {
+  if (!isNotionConfigured()) return { success: false, error: 'Notion non configuré' };
+
+  const properties: any = {};
+
+  if (updates.due_date) {
+    properties['Date'] = { date: { start: updates.due_date } };
+  }
+  if (updates.status === 'fait') {
+    // Pour la base courses : cocher "Acheté"
+    properties['Acheté'] = { checkbox: true };
+  }
+
+  if (Object.keys(properties).length === 0) {
+    return { success: false, error: 'Aucune mise à jour valide pour Notion' };
+  }
+
+  try {
+    const response = await fetch(`${NOTION_API_BASE}/pages/${pageId}`, {
+      method: 'PATCH',
+      headers: {
+        'Authorization': `Bearer ${CONFIG.notionApiKey}`,
+        'Notion-Version': '2022-06-28',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ properties })
+    });
+
+    if (!response.ok) {
+      const err = await response.json() as { message?: string };
+      throw new Error(err.message || `Notion update error: ${response.status}`);
+    }
+
+    const data = await response.json() as { id: string; url: string };
+    return { success: true, id: data.id, url: data.url };
+  } catch (err) {
+    console.error(`[NOTION] updateNotionPage error: ${err.message}`);
+    return { success: false, error: err.message };
+  }
+}
+
 // ==================== MODE RÉEL (API NOTION) ====================
 
 const NOTION_API_BASE = 'https://api.notion.com/v1';

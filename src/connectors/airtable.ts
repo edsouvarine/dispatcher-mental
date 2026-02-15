@@ -72,6 +72,111 @@ export async function createNote({ content, category, domain, linked_project }) 
 }
 
 /**
+ * Lit les tâches depuis Airtable avec filtres
+ */
+export async function getTasks({
+  filter,
+  project,
+  limit = 15
+}: {
+  filter: 'pending' | 'overdue' | 'today' | 'project' | 'all';
+  project?: string;
+  limit?: number;
+}) {
+  if (!base) return [];
+
+  const conditions: string[] = ['NOT({Archivé})'];
+
+  if (filter !== 'all') {
+    conditions.push("NOT({Statut} = 'fait')");
+  }
+  if (filter === 'overdue') {
+    conditions.push("IS_BEFORE({Deadline}, TODAY())");
+    conditions.push("{Deadline} != ''");
+  }
+  if (filter === 'today') {
+    conditions.push("IS_SAME({Deadline}, TODAY(), 'day')");
+  }
+  if (filter === 'project' && project) {
+    conditions.push(`FIND(LOWER("${project.toLowerCase()}"), LOWER({Projet})) > 0`);
+  }
+
+  const formula = conditions.length === 1 ? conditions[0] : `AND(${conditions.join(', ')})`;
+
+  try {
+    const records = await base('Todo').select({
+      filterByFormula: formula,
+      maxRecords: limit,
+      sort: [{ field: 'Deadline', direction: 'asc' }]
+    }).firstPage();
+
+    return records.map(r => ({
+      id: r.id,
+      title: r.fields['Titre'] as string,
+      project: r.fields['Projet'] as string || null,
+      priority: r.fields['Priorité'] as string || 'moyenne',
+      due_date: r.fields['Deadline'] as string || null,
+      status: r.fields['Statut'] as string || 'à faire',
+      tags: r.fields['Tags'] as string[] || []
+    }));
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'airtable_get_tasks_error', error: err.message }));
+    return [];
+  }
+}
+
+/**
+ * Met à jour une tâche Airtable (statut, priorité, deadline, projet)
+ */
+export async function updateAirtableTask(
+  taskId: string,
+  updates: { status?: string; priority?: string; due_date?: string; project?: string }
+) {
+  if (!base) throw new Error('Airtable not configured');
+
+  const fields: any = {};
+  if (updates.status)   fields['Statut']   = updates.status;
+  if (updates.priority) fields['Priorité'] = updates.priority;
+  if (updates.due_date) fields['Deadline'] = updates.due_date;
+  if (updates.project)  fields['Projet']   = updates.project;
+
+  const record = await base('Todo').update(taskId, fields);
+  return {
+    id: record.id,
+    title: record.fields['Titre'] as string,
+    status: record.fields['Statut'] as string
+  };
+}
+
+/**
+ * Cherche une tâche par titre (match partiel, insensible à la casse)
+ */
+export async function findTaskByTitle(titleSearch: string) {
+  if (!base) return [];
+
+  const formula = `AND(NOT({Archivé}), FIND(LOWER("${titleSearch.toLowerCase()}"), LOWER({Titre})) > 0)`;
+
+  try {
+    const records = await base('Todo').select({
+      filterByFormula: formula,
+      maxRecords: 5,
+      sort: [{ field: 'Deadline', direction: 'asc' }]
+    }).firstPage();
+
+    return records.map(r => ({
+      id: r.id,
+      title: r.fields['Titre'] as string,
+      status: r.fields['Statut'] as string,
+      priority: r.fields['Priorité'] as string,
+      due_date: r.fields['Deadline'] as string || null
+    }));
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'airtable_find_task_error', error: err.message }));
+    return [];
+  }
+}
+
+/**
  * Archive un enregistrement (coche la case Archivé) au lieu de le supprimer
  */
 export async function archiveRecord(table: 'Todo' | 'Notes', recordId: string) {
