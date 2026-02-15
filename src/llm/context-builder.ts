@@ -33,6 +33,10 @@ ${recentProjects.join(', ') || 'Aucun'}
 
 ### Rappels en attente
 ${reminders.map(r => `- ${r.message} (prévu : ${r.trigger_at})`).join('\n') || 'Aucun'}
+
+### Bases Notion disponibles (perso)
+inbox, journal, idees, lectures, objectifs, courses, sante
+→ Utilise search_notion si le message fait référence à du contenu perso passé
 `;
 }
 

@@ -4,6 +4,8 @@ import { callLLM, type Message, type ContentBlock } from '../llm/client.js';
 import { executeSingleTool } from '../llm/executor.js';
 import { buildContext } from '../llm/context-builder.js';
 import { saveFragment } from '../db/fragments.js';
+import { answerCallbackQuery } from '../telegram/inline-buttons.js';
+import { getActiveProjects } from '../db/projects.js';
 import type { Domain } from '../types/index.js';
 
 const router = Router();
@@ -263,6 +265,80 @@ router.post('/telegram', async (req, res, next) => {
         timestamp: new Date().toISOString(),
       },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /webhook/callback - Boutons inline Telegram (callback_query)
+router.post('/callback', async (req, res, next) => {
+  try {
+    const { callback_query_id, data, from } = req.body;
+
+    if (!callback_query_id || !data) {
+      return res.json({ success: false, error: 'callback_query_id et data requis' });
+    }
+
+    const userId = from || 'nico';
+    const [action, ...args] = data.split(':');
+
+    console.log(JSON.stringify({
+      level: 'info',
+      event: 'callback_received',
+      action,
+      args,
+      userId
+    }));
+
+    switch (action) {
+      case 'confirm_link': {
+        // L'utilisateur confirme la liaison à un projet
+        const projectSlug = args[0];
+        const projects = getActiveProjects();
+        const project = projects.find(p =>
+          p.name.toLowerCase().replace(/\s+/g, '-') === projectSlug
+        );
+        const projectName = project?.name || projectSlug;
+
+        await answerCallbackQuery(callback_query_id, `✅ Lié à "${projectName}"`);
+        res.json({ success: true, action: 'link_confirmed', project: projectName });
+        break;
+      }
+
+      case 'cancel_link': {
+        await answerCallbackQuery(callback_query_id, '❌ Liaison annulée');
+        res.json({ success: true, action: 'link_cancelled' });
+        break;
+      }
+
+      case 'confirm_project': {
+        // L'utilisateur confirme la création d'un projet
+        const [projectSlug, domain] = args;
+        const projectName = projectSlug.replace(/-/g, ' ');
+
+        // Exécuter la création via boucle agentic
+        const context = buildContext(userId);
+        const result = await runAgenticLoop(
+          `Crée un projet ${domain} : ${projectName}`,
+          context,
+          userId
+        );
+
+        await answerCallbackQuery(callback_query_id, `📁 Projet "${projectName}" créé`);
+        res.json({ success: true, action: 'project_created', reply: result.reply });
+        break;
+      }
+
+      case 'cancel_project': {
+        await answerCallbackQuery(callback_query_id, '❌ Création annulée');
+        res.json({ success: true, action: 'project_cancelled' });
+        break;
+      }
+
+      default:
+        await answerCallbackQuery(callback_query_id, '❓ Action inconnue');
+        res.json({ success: false, error: `Action inconnue: ${action}` });
+    }
   } catch (error) {
     next(error);
   }
