@@ -18,7 +18,7 @@
       "webhookId": "telegram-webhook",
       "credentials": {
         "telegramApi": {
-          "id": "1",
+          "id": "TY0eOgLzaJh4jWvl",
           "name": "Telegram account"
         }
       }
@@ -45,7 +45,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const message = $input.first().json.message;\n\n// Détection du domaine via commande\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n} else if (text === '/synthese') {\n  // Commande spéciale pour forcer la synthèse\n  return {\n    json: {\n      command: 'synthese',\n      userId: message.from.id.toString(),\n      chatId: message.chat.id\n    }\n  };\n}\n\nreturn {\n  json: {\n    message: text,\n    userId: message.from.id.toString(),\n    timestamp: new Date(message.date * 1000).toISOString(),\n    domain: domain,\n    chatId: message.chat.id\n  }\n};"
+        "jsCode": "const message = $input.first().json.message;\n\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n} else if (text === '/synthese') {\n  return {\n    json: {\n      text: 'synthese',\n      from: message.from.id.toString(),\n      timestamp: message.date * 1000,\n      domain: null,\n      metadata: { chatId: message.chat.id }\n    }\n  };\n}\n\nreturn {\n  json: {\n    text: text,\n    from: message.from.id.toString(),\n    timestamp: message.date * 1000,\n    domain: domain,\n    metadata: { chatId: message.chat.id }\n  }\n};"
       },
       "id": "prepare-payload-node",
       "name": "Prepare Payload",
@@ -59,7 +59,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://dispatcher-core:3100/dispatch",
+        "url": "http://dispatcher-core:3100/webhook/telegram",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
@@ -76,8 +76,8 @@
     },
     {
       "parameters": {
-        "chatId": "={{ $json.chatId }}",
-        "text": "={{ $json.reply }}",
+        "chatId": "={{ $('Prepare Payload').item.json.metadata.chatId }}",
+        "text": "={{ $json.data.reply }}",
         "additionalFields": {
           "parse_mode": "Markdown"
         }
@@ -92,7 +92,7 @@
       ],
       "credentials": {
         "telegramApi": {
-          "id": "1",
+          "id": "TY0eOgLzaJh4jWvl",
           "name": "Telegram account"
         }
       }
@@ -113,7 +113,7 @@
       ],
       "credentials": {
         "telegramApi": {
-          "id": "1",
+          "id": "TY0eOgLzaJh4jWvl",
           "name": "Telegram account"
         }
       }

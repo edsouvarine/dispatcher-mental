@@ -6,6 +6,7 @@ import webhookRoutes from './routes/webhook.js';
 import { initDatabase } from './db/init.js';
 import { startReminderChecker } from './cron/reminder-checker.js';
 import { startDailySynthesis } from './cron/daily-synthesis.js';
+import { startMemoryCompressor } from './cron/memory-compressor.js';
 
 const app = express();
 
@@ -48,6 +49,7 @@ async function start() {
     // Start crons
     startReminderChecker();
     startDailySynthesis();
+    startMemoryCompressor();
 
     // Start server
     app.listen(CONFIG.PORT, () => {

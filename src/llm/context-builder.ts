@@ -1,11 +1,16 @@
 import { getRecentFragments, getAllFragmentsToday } from '../db/fragments.js';
 import { getActiveProjects } from '../db/projects.js';
 import { getPendingRemindersForUser } from '../db/reminders.js';
+import { getSummaries } from '../db/summaries.js';
 
 export function buildContext(userId) {
   const fragments = getRecentFragments(userId, 15);
   const projects = getActiveProjects();
   const reminders = getPendingRemindersForUser(userId);
+  
+  // NOUVEAU : mémoire multi-échelles
+  const weeklySummaries = getSummaries('weekly', 4);  // 4 dernières semaines
+  const monthlySummaries = getSummaries('monthly', 2); // 2 derniers mois
   
   // Extraire les projets mentionnés récemment
   const recentProjects = [...new Set(
@@ -18,7 +23,21 @@ export function buildContext(userId) {
 ## Contexte actuel
 Date et heure : ${new Date().toISOString()}
 
-### Dernières interactions (chronologique)
+### Mémoire long terme (mois)
+${monthlySummaries.length > 0
+  ? monthlySummaries.map(s =>
+    `**${s.period_start} → ${s.period_end}** (${s.fragment_count} messages)\n${s.content.substring(0, 300)}...`
+  ).join('\n\n')
+  : '_Pas encore de mémoire mensuelle._'}
+
+### Mémoire moyen terme (semaines)
+${weeklySummaries.length > 0
+  ? weeklySummaries.map(s =>
+    `**Semaine ${s.period_start}** (${s.fragment_count} msg) : ${s.content.substring(0, 150)}...`
+  ).join('\n')
+  : '_Pas encore de mémoire hebdomadaire._'}
+
+### Dernières interactions (24h)
 ${fragments.reverse().map(f => {
   const actions = f.actions_taken ? JSON.parse(f.actions_taken) : [];
   const actionSummary = actions.map(a => `${a.tool}(${JSON.stringify(a.params).substring(0, 80)})`).join(', ');

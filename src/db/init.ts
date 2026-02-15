@@ -65,6 +65,20 @@ export function initDatabase() {
     );
     
     CREATE INDEX IF NOT EXISTS idx_scripts_name ON scripts(name);
+    
+    CREATE TABLE IF NOT EXISTS summaries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL CHECK(type IN ('daily', 'weekly', 'monthly')),
+      period_start DATE NOT NULL,
+      period_end DATE NOT NULL,
+      content TEXT NOT NULL,
+      fragment_count INTEGER DEFAULT 0,
+      projects_mentioned TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(type, period_start)
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_summaries_type_date ON summaries(type, period_start DESC);
   `);
   
   // Pré-remplir les projets actifs

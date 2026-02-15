@@ -8,12 +8,12 @@
 ## 🎯 Statut Global
 
 ```
-[██████████████████████████████░░░░░░░░░░] 73% (16/22 séquences complètes)
+[████████████████████████████████░░░░░░░░] 77% (17/22 séquences complètes)
 ```
 
 **Phase 1** (Core) : ✅ Complète
 **Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK (OAuth non configuré)
-**Phase 3** (Intelligence) : 🟡 Partiellement complète (3 à finir : 14 MEMOIRE-PERSISTANTE, 17, 19)
+**Phase 3** (Intelligence) : 🟡 Partiellement complète (2 à finir : 15 HEARTBEATS, 17 LECTURE-TACHES)
 **Phase 4** (Mémoire & Proactivité) : ❌ Non commencée
 **Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée
 
@@ -218,6 +218,29 @@ Script de test reproductible : `/tmp/test_global.sh`
 - ✅ Tests : `npm run typecheck` passe sans erreur
 - 🎯 **Prochaine étape** : Tests d'exécution réelle avec Docker
 
+### 2026-02-15 — Session #6 — TEST GLOBAL COMPLET ✅
+- ✅ **TEST 1** : Build TypeScript — PASS (0 erreur)
+- ✅ **TEST 2** : Base de données — PASS (4 tables, scripts OK)
+- ✅ **TEST 3** : Tools LLM — PASS (11/11 tools disponibles)
+- ✅ **TEST 4** : Sandbox Docker — PASS (Docker v29.2.1, container healthy)
+- ✅ **TEST 5** : Connecteurs — PASS (Airtable, Notion, Telegram, Anthropic configurés)
+- ✅ **TEST 6** : Webhook Health — PASS (~1ms latence)
+- ✅ **TEST 7** : Sandbox Exécution — PASS (JS exécuté, tool execute_script fonctionnel)
+- ✅ **TEST 8** : Intégrité Globale — PASS (webhook complet Notion, 2 tours, 2.7s)
+
+**Résultat** : 8/8 tests PASS — Système stable et cohérent 🎉
+
+### 2026-02-15 — Session #7 — MEMOIRE-PERSISTANTE (Séquence 14b)
+- ✅ `src/db/init.ts` : ajout table `summaries` (type, period_start, content, fragment_count)
+- ✅ `src/db/summaries.ts` : CRUD mémoire (saveSummary, getSummaries, getDailySummariesForWeek/Month)
+- ✅ `src/cron/memory-compressor.ts` : compression hebdo (lundi 6h) + mensuelle (1er 6h05)
+- ✅ `src/cron/daily-synthesis.ts` : sauvegarde résumés quotidiens en base (format double Telegram+Mémoire)
+- ✅ `src/llm/context-builder.ts` : injection mémoire multi-échelles (monthly + weekly + fragments)
+- ✅ `src/index.ts` : démarrage du memory compressor
+- ✅ Build TypeScript : 0 erreur
+- ✅ Tests DB : insertion et récupération OK
+- 🎯 **Prochaine étape** : Séquence 15 HEARTBEATS
+
 ---
 
 ## 🚀 Roadmap
@@ -228,7 +251,7 @@ Script de test reproductible : `/tmp/test_global.sh`
 
 ### 🔄 Phase B — Intelligence (En cours)
 - ✅ 14 SCRIPT SANDBOX — **Complétée**
-- ❌ 14 MEMOIRE-PERSISTANTE (3h)
+- ✅ 14 MEMOIRE-PERSISTANTE — **Complétée**
 - ❌ 15 HEARTBEATS (3h)
 - ❌ 17 LECTURE-TACHES (4h)
 
@@ -238,9 +261,9 @@ Script de test reproductible : `/tmp/test_global.sh`
 - 18 Lecture calendrier (2h)
 - 08b Lecture emails (3h)
 
-**Restant estimé Phase B** : ~10h
+**Restant estimé Phase B** : ~7h
 **Total restant** : ~23h
 
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #5*
+*Dernière mise à jour : 2026-02-15 — Session #7 (Mémoire persistante OK)*
