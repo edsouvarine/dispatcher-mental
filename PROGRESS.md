@@ -8,14 +8,15 @@
 ## 🎯 Statut Global
 
 ```
-[██████████████████████████████████░░░░░░] 82% (18/22 séquences complètes)
+[███████████████████████████████████░░░░░] 70% (18/26 séquences complètes)
 ```
 
 **Phase 1** (Core) : ✅ Complète
 **Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Outlook/Google ⚙️ MOCK (OAuth non configuré)
-**Phase 3** (Intelligence) : 🟡 Partiellement complète (2 à finir : 15 HEARTBEATS, 17 LECTURE-TACHES)
+**Phase 3** (Intelligence) : 🟡 Partiellement complète (17 LECTURE-TACHES à finir)
 **Phase 4** (Mémoire & Proactivité) : ✅ **COMPLÈTE**
 **Phase 5** (Connecteurs lecture + Autonomie) : ❌ Non commencée
+**Phase 6** (Cowork & MCP) : 📋 Séquences planifiées (06c, 21, 22, 23, 24) — à implémenter
 
 ---
 
@@ -133,6 +134,16 @@ git reset --hard d7b86a8
 | 18 | LECTURE-CALENDRIER | 07 ✅, 09 ✅ | 2h |
 | 08b | LECTURE-EMAILS | 08 ✅, 10 ✅ | 3h |
 | 20 | BRIEFING-MATIN | 15, 17 | 2h |
+
+### 📋 Phase 6 — Cowork & MCP (Nouvelles séquences)
+
+| # | Séquence | Dépendances | Estimation | Description |
+|---|----------|-------------|------------|-------------|
+| 06c | AIRTABLE-AMELIORATIONS | 06 ✅ | 3h | Archive au lieu supprimer + Tags + colonnes dynamiques |
+| 21 | COWORK-FILESYSTEM | 06c | 4h | Sandbox fichiers (workspace/exports/uploads) |
+| 22 | COWORK-WEB | 21 | 3h | Brave Search + fetch URL |
+| 23 | COWORK-GATEWAY | 21 ✅, 22 ✅ | 4h | Endpoint /webhook/cowork + Opus routing + auth |
+| 24 | MCP-INTEGRATION | 23 ✅ | 5h | MCP client pool (brave-search, sequential-thinking, gmail, gcal) |
 
 ---
 
@@ -285,9 +296,28 @@ Script de test reproductible : `/tmp/test_global.sh`
 - 18 Lecture calendrier (2h)
 - 08b Lecture emails (3h)
 
+### 📋 Phase D — Cowork & MCP (nouvellement planifiée)
+- 06c AIRTABLE-AMELIORATIONS (3h) — Séquence spec complète ✅
+- 21 COWORK-FILESYSTEM (4h) — Séquence spec complète ✅
+- 22 COWORK-WEB (3h) — Séquence spec complète ✅
+- 23 COWORK-GATEWAY (4h) — Séquence spec complète ✅
+- 24 MCP-INTEGRATION (5h) — Séquence spec complète ✅
+
 **Restant estimé Phase B** : ~7h
-**Total restant** : ~23h
+**Restant estimé Phase D** : ~19h
+**Total restant** : ~49h
 
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #8 (Heartbeats OK)*
+### 2026-02-15 — Session #9 — Planification Phase 6 (Cowork & MCP)
+- ✅ Rédaction séquence **06c-AIRTABLE-AMELIORATIONS.md** : archive au lieu de supprimer, Tags multi-select, colonnes dynamiques via API Meta
+- ✅ Rédaction séquence **21-COWORK-FILESYSTEM.md** : sandbox fichiers sécurisé (path traversal bloqué), whitelist workspace/exports/uploads
+- ✅ Rédaction séquence **22-COWORK-WEB.md** : Brave Search API + fetch URL, workflow search→fetch→résumé
+- ✅ Rédaction séquence **23-COWORK-GATEWAY.md** : endpoint /webhook/cowork isolé, auth Bearer, routage Opus, MAX_TURNS=10
+- ✅ Rédaction séquence **24-MCP-INTEGRATION.md** : MCP client pool (stdio), brave-search, sequential-thinking, roadmap gmail/gcal
+- ✅ Méga test global : **56/56 tests OK** (confirmé 100% en session #6)
+- 🎯 **Prochaine étape** : Implémenter 06c (petite séquence, fort impact immédiat)
+
+---
+
+*Dernière mise à jour : 2026-02-15 — Session #9 (Planification Cowork & MCP)*

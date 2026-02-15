@@ -9,7 +9,12 @@ export const tools = [
         project: { type: "string", description: "Projet lié si identifié" },
         priority: { type: "string", enum: ["haute", "moyenne", "basse"], description: "Priorité" },
         due_date: { type: "string", description: "Date d'échéance au format YYYY-MM-DD" },
-        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" }
+        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" },
+        tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "Tags pour catégoriser la tâche. Pro : urgent, suivi, achat, réunion, admin, RH, livraison. Ajouter 1-3 tags pertinents."
+        }
       },
       required: ["title", "domain"]
     }
@@ -160,6 +165,30 @@ export const tools = [
         }
       },
       required: ["query"]
+    }
+  },
+  {
+    name: "archive_item",
+    description: "Archiver une tâche ou note Airtable au lieu de la supprimer. Utiliser quand le travail est fait ou l'info obsolète. Ne jamais supprimer — toujours archiver.",
+    input_schema: {
+      type: "object",
+      properties: {
+        record_id: { type: "string", description: "ID Airtable de l'enregistrement" },
+        table: { type: "string", enum: ["Todo", "Notes"], description: "Table concernée" }
+      },
+      required: ["record_id", "table"]
+    }
+  },
+  {
+    name: "update_task_status",
+    description: "Changer le statut d'une tâche Airtable. Cycle normal : 'à faire' → 'en cours' → 'fait'. Après 'fait', utiliser archive_item.",
+    input_schema: {
+      type: "object",
+      properties: {
+        record_id: { type: "string", description: "ID Airtable de la tâche" },
+        statut: { type: "string", enum: ["à faire", "en cours", "fait"] }
+      },
+      required: ["record_id", "statut"]
     }
   },
   {

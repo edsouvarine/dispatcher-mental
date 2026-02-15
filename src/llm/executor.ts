@@ -1,7 +1,7 @@
 import { callLLM } from './client.js';
 import { CONFIG } from '../config/index.js';
 import { addReminder } from '../db/reminders.js';
-import { createTask, createNote } from '../connectors/airtable.js';
+import { createTask, createNote, archiveRecord, updateTaskStatus } from '../connectors/airtable.js';
 import { createOutlookEvent, createOutlookDraft } from '../connectors/msgraph-calendar.js';
 import { createGoogleEvent } from '../connectors/google-calendar.js';
 import { createGmailDraft } from '../connectors/google-mail.js';
@@ -108,9 +108,15 @@ export async function executeSingleTool(toolName: string, params: any, userId: s
       case 'search_notion':
         return await executeSearchNotion(params);
 
+      case 'archive_item':
+        return await executeArchiveItem(params);
+
+      case 'update_task_status':
+        return await executeUpdateTaskStatus(params);
+
       case 'execute_script':
         return await executeScript(params);
-        
+
       default:
         console.warn(`[TOOL] Unknown tool: ${toolName}`);
         return { success: false, error: `Tool inconnu: ${toolName}` };
@@ -131,7 +137,8 @@ async function executeCreateTask(params) {
       project: params.project,
       priority: params.priority,
       due_date: params.due_date,
-      domain: params.domain || 'pro'
+      domain: params.domain || 'pro',
+      tags: params.tags
     });
     return { success: true, ...result, service: 'airtable' };
   }
@@ -400,6 +407,26 @@ async function executeSearchNotion(params) {
     console.error('[TOOL] search_notion failed:', err.message);
     return { success: false, error: err.message };
   }
+}
+
+/**
+ * Archive un enregistrement Airtable (coche la case Archivé)
+ */
+async function executeArchiveItem(params: { record_id: string; table: 'Todo' | 'Notes' }) {
+  if (!CONFIG.airtableApiKey || !CONFIG.airtableBaseId) {
+    return { success: false, error: 'Airtable non configuré' };
+  }
+  return await archiveRecord(params.table, params.record_id);
+}
+
+/**
+ * Met à jour le statut d'une tâche Airtable
+ */
+async function executeUpdateTaskStatus(params: { record_id: string; statut: string }) {
+  if (!CONFIG.airtableApiKey || !CONFIG.airtableBaseId) {
+    return { success: false, error: 'Airtable non configuré' };
+  }
+  return await updateTaskStatus(params.record_id, params.statut);
 }
 
 /**
