@@ -3,94 +3,119 @@
   "nodes": [
     {
       "parameters": {
-        "updates": ["message"]
+        "updates": [
+          "message"
+        ]
       },
+      "id": "telegram-trigger-node",
       "name": "Telegram Trigger",
       "type": "n8n-nodes-base.telegramTrigger",
-      "typeVersion": 1,
-      "position": [250, 300],
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ],
       "webhookId": "telegram-webhook",
       "credentials": {
-        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+        "telegramApi": {
+          "id": "TY0eOgLzaJh4jWvl",
+          "name": "Telegram account"
+        }
       }
-    },
-    {
-      "parameters": {
-        "jsCode": "const message = $input.first().json.message;\n\n// Détection du domaine via commande\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n}\n\n// Nettoyage des autres commandes\ntext = text.replace(/^\\/(start|help|status|rappels|synthese)\\s*/, '');\n\nreturn {\n  json: {\n    id: message.message_id.toString(),\n    text: text,\n    from: message.from.id.toString(),\n    timestamp: message.date * 1000,\n    domain: domain,\n    metadata: {\n      chatId: message.chat.id,\n      username: message.from.username,\n      firstName: message.from.first_name,\n      originalText: message.text\n    }\n  }\n};"
-      },
-      "name": "Prepare Payload",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 1,
-      "position": [450, 300]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://dispatcher:3100/webhook/telegram",
-        "sendBody": true,
-        "contentType": "json",
-        "body": "={{ JSON.stringify($json) }}"
-      },
-      "name": "Call Dispatcher",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 1,
-      "position": [650, 300]
     },
     {
       "parameters": {
         "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict"
-          },
-          "conditions": [
+          "string": [
             {
-              "id": "condition-1",
-              "leftValue": "={{ $json.success }}",
-              "rightValue": "true",
-              "operator": {
-                "type": "boolean",
-                "operation": "equals"
-              }
+              "value1": "={{ $json.message.from.id }}",
+              "value2": "8339818254"
             }
-          ],
-          "combinator": "and"
+          ]
         }
       },
-      "name": "Success?",
+      "id": "filtre-autorisation-node",
+      "name": "Filtre Autorisation",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 1,
-      "position": [850, 300]
+      "typeVersion": 2,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message;\n\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n} else if (text === '/synthese') {\n  return {\n    json: {\n      text: 'synthese',\n      from: message.from.id.toString(),\n      timestamp: message.date * 1000,\n      domain: null,\n      metadata: { chatId: message.chat.id }\n    }\n  };\n}\n\nreturn {\n  json: {\n    text: text,\n    from: message.from.id.toString(),\n    timestamp: message.date * 1000,\n    domain: domain,\n    metadata: { chatId: message.chat.id }\n  }\n};"
+      },
+      "id": "prepare-payload-node",
+      "name": "Prepare Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dispatcher-mental:3100/webhook/telegram",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "call-dispatcher-node",
+      "name": "Call Dispatcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        850,
+        200
+      ]
     },
     {
       "parameters": {
         "chatId": "={{ $('Prepare Payload').item.json.metadata.chatId }}",
-        "text": "✅ Traitement terminé",
+        "text": "={{ $json.data.reply }}",
         "additionalFields": {
           "parse_mode": "Markdown"
         }
       },
-      "name": "Send Confirmation",
+      "id": "send-response-node",
+      "name": "Send Response",
       "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [1050, 200],
+      "typeVersion": 1.2,
+      "position": [
+        1050,
+        200
+      ],
       "credentials": {
-        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+        "telegramApi": {
+          "id": "TY0eOgLzaJh4jWvl",
+          "name": "Telegram account"
+        }
       }
     },
     {
       "parameters": {
-        "chatId": "={{ $('Prepare Payload').item.json.metadata.chatId }}",
-        "text": "❌ Une erreur est survenue lors du traitement.",
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "⛔ Accès non autorisé.",
         "additionalFields": {}
       },
-      "name": "Send Error",
+      "id": "refus-acces-node",
+      "name": "Refus Accès",
       "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [1050, 400],
+      "typeVersion": 1.2,
+      "position": [
+        650,
+        400
+      ],
       "credentials": {
-        "telegramApi": "TELEGRAM_BOT_CREDENTIAL"
+        "telegramApi": {
+          "id": "TY0eOgLzaJh4jWvl",
+          "name": "Telegram account"
+        }
       }
     }
   ],
@@ -99,7 +124,25 @@
       "main": [
         [
           {
+            "node": "Filtre Autorisation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtre Autorisation": {
+      "main": [
+        [
+          {
             "node": "Prepare Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refus Accès",
             "type": "main",
             "index": 0
           }
@@ -121,25 +164,7 @@
       "main": [
         [
           {
-            "node": "Success?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Success?": {
-      "main": [
-        [
-          {
-            "node": "Send Confirmation",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send Error",
+            "node": "Send Response",
             "type": "main",
             "index": 0
           }
@@ -148,8 +173,8 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  },
-  "staticData": null,
-  "tags": []
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
 }

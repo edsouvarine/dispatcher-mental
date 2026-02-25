@@ -1,0 +1,123 @@
+{
+  "name": "🛡 System Guardian",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "guardian-cron",
+      "name": "Every 5 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nasync function checkHttp(url, headers) {\n  try {\n    const data = await helpers.httpRequest({ method: 'GET', url, headers: headers || {} });\n    return { ok: true, status: 200, data };\n  } catch (e) {\n    return { ok: false, status: 0, error: e.message || 'CONNECTION ERROR' };\n  }\n}\n\nconst TELEGRAM_TOKEN_DISPATCHER = '8534898131:AAFIP1EHZb4hlod8w5gqiDwgnU15oZljRiQ';\nconst TELEGRAM_TOKEN_KIMI = '8344860419:AAFYL82RXWz34u78eHIkBqvv1VeK2yDc5wA';\nconst N8N_API_KEY = 'n8n_api_8133020547f99ee53b5ad1907dcc2177';\n\nconst [dispatcher, kimi, workflows, webhookDisp, webhookKimi] = await Promise.all([\n  checkHttp('http://dispatcher-mental:3100/health'),\n  checkHttp('http://remote-kimi:3200/health'),\n  checkHttp('http://172.20.0.10:5678/api/v1/workflows?limit=10', {'X-N8N-API-KEY': N8N_API_KEY}),\n  checkHttp('https://api.telegram.org/bot' + TELEGRAM_TOKEN_DISPATCHER + '/getWebhookInfo'),\n  checkHttp('https://api.telegram.org/bot' + TELEGRAM_TOKEN_KIMI + '/getWebhookInfo'),\n]);\n\nconst wfData = (workflows.data && workflows.data.data) ? workflows.data.data.filter(w => !w.isArchived) : [];\n\nconst checks = [\n  {\n    name: '🖥 dispatcher-core',\n    ok: dispatcher.ok && dispatcher.data && dispatcher.data.status === 'ok',\n    detail: dispatcher.error || (dispatcher.data && dispatcher.data.status) || ('HTTP ' + dispatcher.status)\n  },\n  {\n    name: '🤖 remote-kimi',\n    ok: kimi.ok && kimi.data && kimi.data.status === 'ok',\n    detail: kimi.error || (kimi.data && kimi.data.status) || ('HTTP ' + kimi.status)\n  },\n  {\n    name: '⚙️ Workflows n8n',\n    ok: !workflows.error && wfData.length >= 2 && wfData.every(w => w.active === true),\n    detail: workflows.error\n      ? workflows.error\n      : wfData.map(w => w.name.substring(0,20) + ':' + (w.active ? '✅' : '❌')).join(' | ')\n  },\n  {\n    name: '📡 Webhook Dispatcher',\n    ok: !webhookDisp.error && webhookDisp.data && webhookDisp.data.result &&\n        webhookDisp.data.result.url !== '' &&\n        webhookDisp.data.result.pending_update_count === 0,\n    detail: webhookDisp.error\n      ? webhookDisp.error\n      : (webhookDisp.data && webhookDisp.data.result)\n        ? 'url:' + (webhookDisp.data.result.url ? '✅' : '❌VIDE') + ' pending:' + webhookDisp.data.result.pending_update_count\n        : ('HTTP ' + webhookDisp.status)\n  },\n  {\n    name: '📡 Webhook Kimi',\n    ok: !webhookKimi.error && webhookKimi.data && webhookKimi.data.result &&\n        webhookKimi.data.result.url !== '' &&\n        webhookKimi.data.result.pending_update_count === 0,\n    detail: webhookKimi.error\n      ? webhookKimi.error\n      : (webhookKimi.data && webhookKimi.data.result)\n        ? 'url:' + (webhookKimi.data.result.url ? '✅' : '❌VIDE') + ' pending:' + webhookKimi.data.result.pending_update_count\n        : ('HTTP ' + webhookKimi.status)\n  },\n];\n\nconst failures = checks.filter(c => !c.ok);\nconst hasFailure = failures.length > 0;\n\nlet message = '';\nif (hasFailure) {\n  message = '🚨 *ALERTE SYSTÈME*\\n\\n';\n  message += failures.map(f => '❌ ' + f.name + '\\n   └ ' + f.detail).join('\\n');\n  message += '\\n\\n_Vérifier : https://nicolascarlatine.duckdns.org_';\n} else {\n  const min = new Date().getMinutes();\n  if (min < 5) {\n    message = '✅ *Système opérationnel*\\n\\n' +\n      checks.map(c => '✅ ' + c.name).join('\\n') +\n      '\\n\\n_Check horaire ' + new Date().toISOString().substring(11,16) + ' UTC_';\n  }\n}\n\nreturn { json: { hasFailure, message, failureCount: failures.length } };\n"
+      },
+      "id": "all-checks",
+      "name": "All Checks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message }}",
+              "value2": "",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "has-message",
+      "name": "Has Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        750,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8339818254",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "send-alert",
+      "name": "Send Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        950,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "TY0eOgLzaJh4jWvl",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 min": {
+      "main": [
+        [
+          {
+            "node": "All Checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All Checks": {
+      "main": [
+        [
+          {
+            "node": "Has Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Message?": {
+      "main": [
+        [
+          {
+            "node": "Send Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}
