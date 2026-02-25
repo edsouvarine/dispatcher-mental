@@ -1,283 +1,319 @@
 import Airtable from 'airtable';
 import { CONFIG } from '../config/index.js';
 
-// Initialisation conditionnelle
-let base = null;
+const TABLE_JOURNAL = 'Journal';
+const TABLE_CARNET  = 'Carnet adresse';
+
+let base: any = null;
 if (CONFIG.airtableApiKey && CONFIG.airtableBaseId) {
   base = new Airtable({ apiKey: CONFIG.airtableApiKey }).base(CONFIG.airtableBaseId);
 }
 
-export async function createTask({ title, project, priority, due_date, domain, tags }) {
-  if (!base) {
-    throw new Error('Airtable not configured');
-  }
+export type JournalStatus =
+  | '0 A faire'
+  | '1 Suivi'
+  | '3 Fait'
+  | 'PRIORITAIRE'
+  | 'Top 1';
 
-  const fields: any = {
-    'Titre': title,
-    'Domaine': domain || 'pro',
-    'Statut': 'à faire',
-    'Source': 'dispatcher'
-  };
+export type JournalCategorie =
+  | 'Maintenant'
+  | 'Prochaines commandes'
+  | 'Administratif'
+  | 'application'
+  | 'Evenement'
+  | 'Agents'
+  | 'Commandes'
+  | 'Materiel'
+  | 'ST'
+  | 'Véhicule'
+  | 'Portage'
+  | 'Recettes';
 
-  if (project) fields['Projet'] = project;
-  if (priority) fields['Priorité'] = priority;
-  if (due_date) fields['Deadline'] = due_date;
-  if (tags && tags.length > 0) fields['Tags'] = tags;
-
-  try {
-    const records = await base('Todo').create([{ fields }]);
-    return {
-      id: records[0].id,
-      title,
-      url: `https://airtable.com/${CONFIG.airtableBaseId}/${records[0].id}`
-    };
-  } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'airtable_create_task_error',
-      error: err.message
-    }));
-    throw new Error(`Airtable: ${err.message}`);
-  }
+function journalUrl(recordId: string) {
+  return `https://airtable.com/${CONFIG.airtableBaseId}/tblfy6k0xI5YlpgVe/${recordId}`;
 }
 
-export async function createNote({ content, category, domain, linked_project }) {
-  if (!base) {
-    throw new Error('Airtable not configured');
-  }
-  
-  const fields = {
-    'Contenu': content,
-    'Domaine': domain || 'pro',
-    'Source': 'dispatcher'
+// ==================== TÂCHES ====================
+
+/**
+ * Crée une tâche dans la table Journal.
+ */
+export async function createJournalTask(params: {
+  titre: string;
+  status?: JournalStatus;
+  categorie?: JournalCategorie;
+  deadline?: string;
+  contenu?: string;
+  contactIds?: string[];
+  perso?: boolean;
+}) {
+  if (!base) throw new Error('Airtable non configuré');
+
+  const fields: any = {
+    'titre':  params.titre,
+    'Status': params.status || '0 A faire'
   };
-  
-  if (category) fields['Catégorie'] = category;
-  if (linked_project) fields['Projet lié'] = linked_project;
-  
+
+  if (params.categorie)       fields['Categorie'] = params.categorie;
+  if (params.deadline)        fields['dead line']  = params.deadline;
+  if (params.contenu)         fields['Contenu']    = params.contenu;
+  if (params.perso)           fields['Perso']      = true;
+  if (params.contactIds?.length)
+    fields['Qui'] = params.contactIds.map(id => ({ id }));
+
   try {
-    const records = await base('Notes').create([{ fields }]);
-    return { 
-      id: records[0].id,
-      url: `https://airtable.com/${CONFIG.airtableBaseId}/${records[0].id}`
+    const records = await base(TABLE_JOURNAL).create([{ fields }]);
+    return {
+      id:    records[0].id,
+      titre: params.titre,
+      url:   journalUrl(records[0].id)
     };
-  } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'airtable_create_note_error',
-      error: err.message
-    }));
-    throw new Error(`Airtable: ${err.message}`);
+  } catch (err: any) {
+    throw new Error(`Airtable createTask: ${err.message}`);
   }
 }
 
 /**
- * Lit les tâches depuis Airtable avec filtres
+ * Lit les tâches depuis Journal.
  */
-export async function getTasks({
-  filter,
-  project,
-  limit = 15
-}: {
-  filter: 'pending' | 'overdue' | 'today' | 'project' | 'all';
-  project?: string;
+export async function getJournalTasks(params: {
+  filter: 'pending' | 'overdue' | 'today' | 'categorie' | 'all';
+  categorie?: string;
   limit?: number;
 }) {
   if (!base) return [];
 
-  const conditions: string[] = ['NOT({Archivé})'];
+  const conditions: string[] = ["NOT({Status} = '3 Fait')"];
 
-  if (filter !== 'all') {
-    conditions.push("NOT({Statut} = 'fait')");
+  if (params.filter === 'overdue') {
+    conditions.push("IS_BEFORE({dead line}, TODAY())");
+    conditions.push("{dead line} != ''");
   }
-  if (filter === 'overdue') {
-    conditions.push("IS_BEFORE({Deadline}, TODAY())");
-    conditions.push("{Deadline} != ''");
+  if (params.filter === 'today') {
+    conditions.push("IS_SAME({dead line}, TODAY(), 'day')");
   }
-  if (filter === 'today') {
-    conditions.push("IS_SAME({Deadline}, TODAY(), 'day')");
-  }
-  if (filter === 'project' && project) {
-    conditions.push(`FIND(LOWER("${project.toLowerCase()}"), LOWER({Projet})) > 0`);
+  if (params.filter === 'categorie' && params.categorie) {
+    conditions.push(`{Categorie} = "${params.categorie}"`);
   }
 
-  const formula = conditions.length === 1 ? conditions[0] : `AND(${conditions.join(', ')})`;
+  const formula = conditions.length === 1
+    ? conditions[0]
+    : `AND(${conditions.join(', ')})`;
 
   try {
-    const records = await base('Todo').select({
+    const records = await base(TABLE_JOURNAL).select({
       filterByFormula: formula,
-      maxRecords: limit,
-      sort: [{ field: 'Deadline', direction: 'asc' }]
+      maxRecords: params.limit || 15,
+      sort: [{ field: 'dead line', direction: 'asc' }],
+      fields: ['titre', 'Status', 'Categorie', 'dead line', 'Echeance', 'Contenu']
     }).firstPage();
 
-    return records.map(r => ({
-      id: r.id,
-      title: r.fields['Titre'] as string,
-      project: r.fields['Projet'] as string || null,
-      priority: r.fields['Priorité'] as string || 'moyenne',
-      due_date: r.fields['Deadline'] as string || null,
-      status: r.fields['Statut'] as string || 'à faire',
-      tags: r.fields['Tags'] as string[] || []
+    return records.map((r: any) => ({
+      id:        r.id,
+      titre:     r.fields['titre']     as string,
+      status:    r.fields['Status']    as string,
+      categorie: r.fields['Categorie'] as string  || null,
+      deadline:  r.fields['dead line'] as string  || null,
+      echeance:  r.fields['Echeance']  as number  || null,
+      contenu:   r.fields['Contenu']   as string  || null
     }));
-  } catch (err) {
-    console.error(JSON.stringify({ level: 'error', event: 'airtable_get_tasks_error', error: err.message }));
+  } catch (err: any) {
+    console.error('[Airtable] getJournalTasks error:', err.message);
     return [];
   }
 }
 
 /**
- * Met à jour une tâche Airtable (statut, priorité, deadline, projet)
- */
-export async function updateAirtableTask(
-  taskId: string,
-  updates: { status?: string; priority?: string; due_date?: string; project?: string }
-) {
-  if (!base) throw new Error('Airtable not configured');
-
-  const fields: any = {};
-  if (updates.status)   fields['Statut']   = updates.status;
-  if (updates.priority) fields['Priorité'] = updates.priority;
-  if (updates.due_date) fields['Deadline'] = updates.due_date;
-  if (updates.project)  fields['Projet']   = updates.project;
-
-  const record = await base('Todo').update(taskId, fields);
-  return {
-    id: record.id,
-    title: record.fields['Titre'] as string,
-    status: record.fields['Statut'] as string
-  };
-}
-
-/**
- * Cherche une tâche par titre (match partiel, insensible à la casse)
+ * Recherche une tâche par titre (match partiel, insensible à la casse).
  */
 export async function findTaskByTitle(titleSearch: string) {
   if (!base) return [];
 
-  const formula = `AND(NOT({Archivé}), FIND(LOWER("${titleSearch.toLowerCase()}"), LOWER({Titre})) > 0)`;
+  const safe    = titleSearch.toLowerCase().replace(/"/g, '');
+  const formula = `AND(NOT({Status} = '3 Fait'), FIND(LOWER("${safe}"), LOWER({titre})) > 0)`;
 
   try {
-    const records = await base('Todo').select({
+    const records = await base(TABLE_JOURNAL).select({
       filterByFormula: formula,
       maxRecords: 5,
-      sort: [{ field: 'Deadline', direction: 'asc' }]
+      fields: ['titre', 'Status', 'Categorie', 'dead line']
     }).firstPage();
 
-    return records.map(r => ({
-      id: r.id,
-      title: r.fields['Titre'] as string,
-      status: r.fields['Statut'] as string,
-      priority: r.fields['Priorité'] as string,
-      due_date: r.fields['Deadline'] as string || null
+    return records.map((r: any) => ({
+      id:        r.id,
+      titre:     r.fields['titre']     as string,
+      status:    r.fields['Status']    as string,
+      categorie: r.fields['Categorie'] as string || null,
+      deadline:  r.fields['dead line'] as string || null
     }));
-  } catch (err) {
-    console.error(JSON.stringify({ level: 'error', event: 'airtable_find_task_error', error: err.message }));
+  } catch (err: any) {
+    console.error('[Airtable] findTaskByTitle error:', err.message);
     return [];
   }
 }
 
 /**
- * Archive un enregistrement (coche la case Archivé) au lieu de le supprimer
+ * Met à jour un enregistrement Journal.
  */
-export async function archiveRecord(table: 'Todo' | 'Notes', recordId: string) {
-  if (!base) throw new Error('Airtable not configured');
-  await base(table).update(recordId, { 'Archivé': true });
-  return { success: true, id: recordId, archived: true };
-}
-
-/**
- * Met à jour le statut d'une tâche
- */
-export async function updateTaskStatus(recordId: string, statut: string) {
-  if (!base) throw new Error('Airtable not configured');
-  await base('Todo').update(recordId, { 'Statut': statut });
-  return { success: true, id: recordId, statut };
-}
-
-/**
- * Récupère les tâches actives (non archivées)
- */
-export async function getActiveTasks(domain?: string) {
-  if (!base) return [];
-
-  let filter = 'NOT({Archivé})';
-  if (domain) filter = `AND(NOT({Archivé}), {Domaine}='${domain}')`;
-
-  try {
-    const records = await base('Todo').select({
-      filterByFormula: filter,
-      sort: [{ field: 'Priorité', direction: 'desc' }],
-      maxRecords: 50
-    }).firstPage();
-
-    return records.map(r => ({
-      id: r.id,
-      titre: r.fields['Titre'],
-      statut: r.fields['Statut'],
-      priorité: r.fields['Priorité'],
-      projet: r.fields['Projet'],
-      deadline: r.fields['Deadline'],
-      tags: r.fields['Tags'] || []
-    }));
-  } catch (err) {
-    console.error(JSON.stringify({ level: 'error', event: 'airtable_get_tasks_error', error: err.message }));
-    return [];
+export async function updateJournalRecord(
+  recordId: string,
+  updates: {
+    status?:    JournalStatus;
+    categorie?: JournalCategorie;
+    deadline?:  string;
+    contenu?:   string;
+    realise?:   boolean;
   }
-}
-
-/**
- * Crée un champ dans une table Airtable via l'API Meta
- * Uniquement pour les types simples (singleLineText, multipleSelects, date, checkbox, number)
- */
-export async function createField(
-  tableId: string,
-  name: string,
-  type: 'singleLineText' | 'multipleSelects' | 'date' | 'checkbox' | 'number',
-  options?: { choices?: Array<{ name: string; color?: string }> }
 ) {
-  const response = await fetch(
-    `https://api.airtable.com/v0/meta/bases/${CONFIG.airtableBaseId}/tables/${tableId}/fields`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${CONFIG.airtableApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ name, type, options })
-    }
-  );
+  if (!base) throw new Error('Airtable non configuré');
 
-  if (!response.ok) {
-    const err = await response.json() as { error?: { message?: string } };
-    throw new Error(err.error?.message || `Erreur Airtable Meta: ${response.status}`);
-  }
-  return response.json();
+  const fields: any = {};
+  if (updates.status)              fields['Status']    = updates.status;
+  if (updates.categorie)           fields['Categorie'] = updates.categorie;
+  if (updates.deadline)            fields['dead line'] = updates.deadline;
+  if (updates.contenu)             fields['Contenu']   = updates.contenu;
+  if (updates.realise !== undefined) fields['réalisé'] = updates.realise;
+
+  const record = await base(TABLE_JOURNAL).update(recordId, fields);
+  return {
+    id:    record.id,
+    titre: record.fields['titre'] as string,
+    status: record.fields['Status'] as string
+  };
 }
 
-export async function getActiveProjectsFromAirtable() {
-  if (!base) return [];
-  
+// ==================== MAIL (2 étapes) ====================
+
+/**
+ * Étape 1 — Crée un brouillon de mail dans Journal SANS déclencher l'envoi.
+ * (Envoi non défini → l'automation Airtable ne se déclenche pas)
+ * L'utilisateur doit valider via Telegram.
+ */
+export async function createMailDraft(params: {
+  sujet:      string;
+  contenu:    string;
+  contactId?: string;
+}) {
+  if (!base) throw new Error('Airtable non configuré');
+
+  const fields: any = {
+    'titre':  params.sujet,
+    'Contenu': params.contenu,
+    'Status': '0 A faire'
+  };
+
+  if (params.contactId) fields['Qui'] = [{ id: params.contactId }];
+
+  const records = await base(TABLE_JOURNAL).create([{ fields }]);
+  return {
+    id:      records[0].id,
+    sujet:   params.sujet,
+    contenu: params.contenu,
+    url:     journalUrl(records[0].id)
+  };
+}
+
+/**
+ * Étape 2 — Déclenche l'envoi en mettant Envoi="Mail".
+ * Appelé après validation de l'utilisateur via bouton Telegram.
+ */
+export async function triggerMailSend(recordId: string) {
+  if (!base) throw new Error('Airtable non configuré');
+  await base(TABLE_JOURNAL).update(recordId, { 'Envoi': 'Mail' });
+  return { success: true, id: recordId };
+}
+
+/**
+ * Supprime un brouillon annulé.
+ */
+export async function deleteRecord(recordId: string) {
+  if (!base) return;
   try {
-    const records = await base('Projets')
-      .select({
-        filterByFormula: '{Statut} = "actif"',
-        maxRecords: 100
-      })
-      .all();
-    
-    return records.map(r => ({
-      id: r.id,
-      name: r.get('Nom'),
-      domain: r.get('Domaine'),
-      description: r.get('Description'),
-      keywords: r.get('Mots-clés')
+    await base(TABLE_JOURNAL).destroy(recordId);
+  } catch (err: any) {
+    console.warn('[Airtable] deleteRecord error:', err.message);
+  }
+}
+
+// ==================== RDV (2 étapes) ====================
+
+/**
+ * Étape 1 — Crée un enregistrement RDV sans déclencher l'automation.
+ * (Envoi non défini → pas de création Outlook)
+ */
+export async function createRdvDraft(params: {
+  titre:       string;
+  rdvStart:    string;
+  rdvEnd:      string;
+  contenu?:    string;
+  contactIds?: string[];
+}) {
+  if (!base) throw new Error('Airtable non configuré');
+
+  const fields: any = {
+    'titre':   params.titre,
+    'Status':  '0 A faire',
+    'RDV':     params.rdvStart,
+    'RDV Fin': params.rdvEnd
+  };
+
+  if (params.contenu)          fields['Contenu'] = params.contenu;
+  if (params.contactIds?.length)
+    fields['Qui'] = params.contactIds.map(id => ({ id }));
+
+  const records = await base(TABLE_JOURNAL).create([{ fields }]);
+  return {
+    id:       records[0].id,
+    titre:    params.titre,
+    rdvStart: params.rdvStart,
+    rdvEnd:   params.rdvEnd,
+    url:      journalUrl(records[0].id)
+  };
+}
+
+/**
+ * Étape 2 — Déclenche la création Outlook en mettant Envoi="Rdv".
+ * Double effet : enregistrement Airtable existant + événement Outlook créé.
+ * Appelé après validation de l'utilisateur via bouton Telegram.
+ */
+export async function triggerRdvCreate(recordId: string) {
+  if (!base) throw new Error('Airtable non configuré');
+  await base(TABLE_JOURNAL).update(recordId, { 'Envoi': 'Rdv' });
+  return { success: true, id: recordId };
+}
+
+// ==================== CONTACTS ====================
+
+/**
+ * Recherche un contact dans le Carnet d'adresses par nom.
+ */
+export async function searchContact(name: string): Promise<Array<{
+  id:        string;
+  nom:       string;
+  mail:      string | null;
+  telephone: string | null;
+}>> {
+  if (!base) return [];
+
+  const safe    = name.toLowerCase().replace(/"/g, '');
+  const formula = `FIND(LOWER("${safe}"), LOWER({Nom})) > 0`;
+
+  try {
+    const records = await base(TABLE_CARNET).select({
+      filterByFormula: formula,
+      maxRecords: 5,
+      fields: ['Nom', 'Mail', 'Telephone']
+    }).firstPage();
+
+    return records.map((r: any) => ({
+      id:        r.id,
+      nom:       r.fields['Nom']       as string || '',
+      mail:      r.fields['Mail']      as string || null,
+      telephone: r.fields['Telephone'] as string || null
     }));
-  } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'airtable_get_projects_error',
-      error: err.message
-    }));
+  } catch (err: any) {
+    console.error('[Airtable] searchContact error:', err.message);
     return [];
   }
 }
