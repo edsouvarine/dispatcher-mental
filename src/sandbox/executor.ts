@@ -38,11 +38,24 @@ export async function executeInSandbox({ language, code, timeout = 30 }: Sandbox
 
     // Copier le Dockerfile approprié
     const dockerfileTemplate = path.join(
-      process.cwd(), 
-      'src/sandbox/templates', 
+      process.cwd(),
+      'src/sandbox/templates',
       `${language === 'python' ? 'python' : 'nodejs'}.Dockerfile`
     );
     await fs.copyFile(dockerfileTemplate, path.join(runDir, 'Dockerfile'));
+
+    // Copier les helpers Python dans le build context
+    if (language === 'python') {
+      const helpersDir = path.join(process.cwd(), 'src/sandbox/templates');
+      try {
+        const files = await fs.readdir(helpersDir);
+        for (const file of files.filter(f => f.endsWith('.py'))) {
+          await fs.copyFile(path.join(helpersDir, file), path.join(runDir, file));
+        }
+      } catch {
+        // Helpers non disponibles, on continue sans
+      }
+    }
 
     // Copier SQLite en read-only pour le sandbox
     const sqlitePath = path.join(CONFIG.dataDir, 'dispatcher.db');
@@ -89,7 +102,14 @@ export async function executeInSandbox({ language, code, timeout = 30 }: Sandbox
         `AIRTABLE_API_KEY=${CONFIG.airtableApiKey}`,
         `AIRTABLE_BASE_ID=${CONFIG.airtableBaseId}`,
         `SQLITE_PATH=/sandbox/dispatcher.db`,
-        `NOTION_API_KEY=${CONFIG.notionApiKey || ''}`
+        `NOTION_API_KEY=${CONFIG.notionApiKey || ''}`,
+        `NOTION_DB_INBOX=${CONFIG.notionDatabases.inbox || ''}`,
+        `NOTION_DB_TODO=${CONFIG.notionDatabases.todo || ''}`,
+        `NOTION_DB_IDEES=${CONFIG.notionDatabases.idees || ''}`,
+        `NOTION_DB_LECTURES=${CONFIG.notionDatabases.lectures || ''}`,
+        `NOTION_DB_OBJECTIFS=${CONFIG.notionDatabases.objectifs || ''}`,
+        `NOTION_DB_COURSES=${CONFIG.notionDatabases.courses || ''}`,
+        `NOTION_DB_SANTE=${CONFIG.notionDatabases.sante || ''}`,
       ],
       HostConfig: {
         Memory: 256 * 1024 * 1024, // 256 MB max

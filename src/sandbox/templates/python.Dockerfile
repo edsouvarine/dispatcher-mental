@@ -5,8 +5,12 @@ WORKDIR /sandbox
 RUN pip install --no-cache-dir \
     requests \
     pandas \
-    python-dateutil
+    python-dateutil \
+    pypdf \
+    reportlab \
+    pdfrw
 
-# Le script sera copié au runtime
+# Le script et les helpers seront copiés au runtime
 COPY script.py .
+COPY notion_helpers.py .
 CMD ["python", "script.py"]
