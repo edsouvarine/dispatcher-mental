@@ -1,26 +1,40 @@
 nicolascarlatine.duckdns.org {
-    # Reverse proxy vers n8n avec en-têtes corrects
-    reverse_proxy dispatcher-n8n:5678 {
-        header_up Host {host}
-        header_up X-Real-IP {remote}
-        header_up X-Forwarded-For {remote}
-        header_up X-Forwarded-Proto {scheme}
-        header_up X-Forwarded-Host {host}
+    # Dispatcher Mental — TWA & API (prioritaire, path spécifique)
+    handle /dispatcher/* {
+        uri strip_prefix /dispatcher
+        reverse_proxy dispatcher-mental:3100 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # WebSocket support (nécessaire pour n8n)
+    # WebSocket support pour n8n
     @websockets {
         header Connection *Upgrade*
         header Upgrade websocket
     }
-    reverse_proxy @websockets dispatcher-n8n:5678 {
-        header_up Host {host}
-        header_up X-Real-IP {remote}
-        header_up X-Forwarded-For {remote}
-        header_up X-Forwarded-Proto {scheme}
+    handle @websockets {
+        reverse_proxy dispatcher-n8n:5678 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # Logs pour le debugging
+    # n8n — tout le reste
+    handle {
+        reverse_proxy dispatcher-n8n:5678 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
     log {
         output file /var/log/caddy/access.log
         level INFO

@@ -13,6 +13,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.24.3",
     "@azure/msal-node": "^2.6.4",
+    "@modelcontextprotocol/sdk": "^1.26.0",
     "@types/dockerode": "^4.0.1",
     "airtable": "^0.12.2",
     "better-sqlite3": "^9.4.3",

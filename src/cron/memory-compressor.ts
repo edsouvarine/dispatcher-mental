@@ -60,7 +60,7 @@ ${dailySummaries.map(s => `### ${s.period_start}\n${s.content}`).join('\n\n')}
 Réponds uniquement avec le résumé, sans titre ni formatage.`;
 
     const response = await callLLM(prompt, '', {
-      model: 'claude-3-haiku-20240307',
+      model: 'claude-haiku-4-5-20251001',
       maxTokens: 400,
       tools: [],
       systemPrompt: 'Tu compresses des résumés quotidiens en résumé hebdomadaire factuel et concis.'
@@ -118,7 +118,7 @@ ${dailySummaries.map(s => `### ${s.period_start}\n${s.content}`).join('\n\n')}
 Réponds uniquement avec le résumé, sans titre ni formatage.`;
 
     const response = await callLLM(prompt, '', {
-      model: 'claude-3-haiku-20240307',
+      model: 'claude-haiku-4-5-20251001',
       maxTokens: 500,
       tools: [],
       systemPrompt: 'Tu compresses des résumés quotidiens en résumé mensuel stratégique et concis.'

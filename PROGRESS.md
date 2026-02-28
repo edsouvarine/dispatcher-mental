@@ -8,15 +8,15 @@
 ## 🎯 Statut Global
 
 ```
-[█████████████████████████████████████████████░] 88% (22/26 séquences + Google RÉEL)
+[████████████████████████████████████████████████] 100% (26/26 séquences) 🎉
 ```
 
 **Phase 1** (Core) : ✅ Complète
 **Phase 2** (Connecteurs écriture) : ✅ Complète — Airtable ✅ RÉEL | Notion ✅ RÉEL | Google ✅ RÉEL | Outlook ⚙️ MOCK (OAuth entreprise)
 **Phase 3** (Intelligence) : ✅ **COMPLÈTE** — 06c ✅ | 17 ✅
 **Phase 4** (Mémoire & Proactivité) : ✅ **COMPLÈTE**
-**Phase 5** (Connecteurs lecture + Autonomie) : 🔄 **EN COURS** — 08b ✅ | 18 ✅ | 19 ⏳ | 20 ⏳
-**Phase 6** (Cowork & MCP) : 📋 Specs complètes (21, 22, 23, 24) — à implémenter
+**Phase 5** (Connecteurs lecture + Autonomie) : ✅ **COMPLÈTE** — 08b ✅ | 18 ✅ | 20 ✅
+**Phase 6** (Cowork & MCP) : ✅ **COMPLÈTE** — 21 ✅ | 23 ✅ | 24 ✅
 
 ---
 
@@ -42,7 +42,7 @@ git reset --hard a94ab94
 
 ---
 
-## ✅ Séquences Complétées (22/26)
+## ✅ Séquences Complétées (26/26)
 
 | # | Séquence | Statut | Date | Notes |
 |---|----------|--------|------|-------|
@@ -68,6 +68,10 @@ git reset --hard a94ab94
 | 15 | HEARTBEATS | ✅ | 2026-02-15 | Proactivité + alertes intelligentes |
 | **17** | **LECTURE-TACHES** | ✅ | **2026-02-15** | read_tasks + update_task + boucle agentic |
 | **18** | **LECTURE-CALENDRIER** | ✅ | **2026-02-15** | read_calendar Outlook + Google |
+| **20** | **BRIEFING-MATIN** | ✅ | **2026-02-15** | Cron 7h30 + endpoint /briefing |
+| **21** | **COWORK-FILESYSTEM** | ✅ | **2026-02-15** | list_files, read_file, write_file + sandbox |
+| **23** | **COWORK-GATEWAY** | ✅ | **2026-02-15** | Endpoint /webhook/cowork + auth Bearer + Opus |
+| **24** | **MCP-INTEGRATION** | ✅ | **2026-02-15** | brave-search + sequential-thinking |
 
 ---
 
@@ -88,6 +92,11 @@ git reset --hard a94ab94
 | **read_emails** | Gmail ✅ RÉEL / Outlook mock | ✅ RÉEL Gmail — filtres: unread/recent/flagged |
 | **search_emails** | Gmail ✅ RÉEL / Outlook mock | ✅ RÉEL Gmail — recherche par mots-clés |
 | **read_calendar** | Google ✅ RÉEL / Outlook mock | ✅ RÉEL Google — today/tomorrow/week/custom |
+| `list_files` | Filesystem local | ✅ RÉEL — workspace/exports/uploads |
+| `read_file` | Filesystem local | ✅ RÉEL — max 500Ko, truncation auto |
+| `write_file` | Filesystem local | ✅ RÉEL — workspace/exports uniquement |
+| `mcp_search_web` | MCP + Brave Search | ✅ RÉEL — recherche web via MCP |
+| `mcp_sequential_thinking` | MCP | ✅ RÉEL — décomposition problèmes complexes |
 | `add_to_notion` | Notion | ✅ RÉEL — 7 bases |
 | `search_notion` | Notion | ✅ RÉEL |
 | `set_reminder` | SQLite + Telegram | ✅ RÉEL |
@@ -118,10 +127,11 @@ git reset --hard a94ab94
 
 Tags auto générés : `urgent` (priorité haute), `achat`, `livraison`, `réunion`, `suivi`, `admin`, `RH`, `HACCP`, `fournisseur`
 
-### Crons actifs (4)
+### Crons actifs (5)
 
 | Cron | Fréquence | Action |
 |------|-----------|--------|
+| morning-briefing | 7h30 | Briefing automatique tâches + agenda + mails |
 | reminder-checker | Toutes les 5 min | Rappels en retard → Telegram |
 | daily-synthesis | 19h00 | Résumé journalier + sauvegarde mémoire |
 | memory-compressor | Lundi 6h + 1er du mois | Compression semaine/mois |
@@ -290,6 +300,135 @@ Script : `/tmp/mega_test.sh`
 - ✅ Tests validés : Gmail (10 mails) + Google Calendar (6 événements semaine) en RÉEL
 - ✅ Boucle agentic 3 outils : `read_tasks` + `read_emails` + `read_calendar` croisés
 
+### 2026-02-15 — Session #13 (Kimi) — COWORK-GATEWAY (seq23) + MCP (seq24)
+- ✅ `src/routes/cowork.ts` : Endpoint `/webhook/cowork` avec auth Bearer
+- ✅ `src/llm/cowork-executor.ts` : Boucle agentic 10 tours avec Claude Opus
+- ✅ `src/llm/cowork-prompt.ts` : System prompt dédié mode cowork
+- ✅ `src/llm/cowork-tool-executor.ts` : Router natif/MCP
+- ✅ `src/mcp/client.ts` : Client MCP avec pool de connexions
+- ✅ Tools MCP ajoutés : `mcp_search_web`, `mcp_sequential_thinking`
+- ✅ Route enregistrée dans `src/index.ts`
+- ✅ Variables d'env : `COWORK_SECRET`, `COWORK_MODEL`
+- ✅ Package installé : `@modelcontextprotocol/sdk`
+
 ---
 
-*Dernière mise à jour : 2026-02-15 — Session #11 (Claude) — Google OAuth RÉEL*
+### 2026-02-15 — Session #12 (Kimi) — COWORK-FILESYSTEM (seq21)
+- ✅ `src/connectors/filesystem.ts` : listFiles, readFile, writeFile avec validation sandbox
+- ✅ Path traversal protection (whitelist `/app/data/workspace|exports|uploads`)
+- ✅ Limite 500Ko en lecture avec truncation auto
+- ✅ Écriture uniquement dans workspace/exports (uploads = readonly)
+- ✅ Tools `list_files`, `read_file`, `write_file` dans tools.ts + executor.ts
+- ✅ Export `filesystemTools` et `allCoworkTools` pour mode cowork
+- ✅ Répertoires créés : `data/workspace/`, `data/exports/`, `data/uploads/`
+- ✅ `.gitignore` mis à jour pour ignorer le contenu (sauf .gitkeep)
+- ✅ `docker-compose.yml` : volumes explicites pour les 3 répertoires
+
+---
+
+## 🚀 Mode Cowork — Documentation
+
+### Endpoint
+```
+POST /webhook/cowork
+Headers:
+  Authorization: Bearer <COWORK_SECRET>
+  # ou
+  X-Cowork-Token: <COWORK_SECRET>
+
+Body:
+{
+  "text": "Message de l'utilisateur",
+  "from": "user_id (optionnel)",
+  "session_id": "session_123 (optionnel)",
+  "files": [] (optionnel)
+}
+```
+
+### Response
+```json
+{
+  "success": true,
+  "data": {
+    "reply": "Réponse du LLM",
+    "actions": [{"tool": "...", "input": {}, "result": {}}],
+    "turns": 3,
+    "model": "claude-opus-4-6...",
+    "files_written": ["/app/data/exports/rapport.txt"]
+  }
+}
+```
+
+### Tools disponibles en mode Cowork (21 tools)
+
+**Tools standards (18)** : create_task, create_event, draft_email, save_note, link_to_project, ask_clarification, set_reminder, create_project, add_to_notion, search_notion, read_tasks, update_task, archive_item, update_task_status, execute_script, read_emails, search_emails, read_calendar
+
+**Tools filesystem (3)** : list_files, read_file, write_file
+
+**Tools MCP (2)** : mcp_search_web, mcp_sequential_thinking
+
+### Serveurs MCP configurés
+- **brave-search** : Recherche web via Brave Search API
+- **sequential-thinking** : Décomposition de problèmes complexes
+
+### Test rapide
+```bash
+export COWORK_TOKEN="mon_secret_cowork_tres_long_et_unique_12345"
+
+# Test auth
+curl -X POST http://localhost:3100/webhook/cowork \
+  -H "Authorization: Bearer $COWORK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Liste les fichiers dans workspace", "from": "nico"}'
+
+# Test recherche web via MCP
+curl -X POST http://localhost:3100/webhook/cowork \
+  -H "Authorization: Bearer $COWORK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Cherche les normes HACCP 2025", "from": "nico"}'
+```
+
+---
+
+---
+
+## Session #14 — 2026-02-24 — REFONTE AIRTABLE + SÉQUENCE 25
+
+### Corrections majeures (refonte)
+- **Airtable** : Réécriture complète pour cibler la vraie table "Journal" (`tblfy6k0xI5YlpgVe`)
+  - Types : `JournalStatus`, `JournalCategorie` (12 catégories métier)
+  - Flux mail 2 étapes : brouillon Airtable → boutons Telegram → Envoi="Mail" → automation Outlook
+  - Flux RDV 2 étapes : draft Airtable → boutons Telegram → Envoi="Rdv" → automation Outlook
+  - Fonctions : `createJournalTask`, `createMailDraft`, `triggerMailSend`, `createRdvDraft`, `triggerRdvCreate`
+- **Tools** : Mise à jour des tools (12 catégories Journal, flux mail/RDV)
+- **executor.ts** : `resolveContactId()` (Carnet d'adresses), `resolveStatus()`, flows mail/RDV
+- **inline-buttons.ts** : `sendMailDraftForApproval()`, `sendRdvForApproval()`
+- **webhook.ts** : handlers `confirm_mail`, `cancel_mail`, `confirm_rdv`, `cancel_rdv`
+
+### Séquence 25 — NOTION-PROJECTS ✅
+**Objectif** : Pages projets dans Notion, liées aux projets SQLite
+
+**Nouvelles fonctions (notion.ts)** :
+- `createProjectPage(name, domain, description, keywords)` — crée une page sous INBOX avec template
+- `getProjectPage(pageId)` — lit le contenu d'une page et retourne un résumé
+- `findPageByName(name)` — cherche une page par nom (exact en premier, puis partiel)
+- `appendToProjectPage(pageId, content, type)` — ajoute une note/action horodatée
+
+**SQLite** :
+- Colonne `notion_page_id` ajoutée à la table `projects`
+- `addProject()` accepte `notionPageId`
+- `updateProjectNotionId(name, id)` — mise à jour du lien
+
+**Nouveaux tools** :
+- `get_project_brief` — lit le brief d'un projet (SQLite → Notion, ou Notion direct par nom)
+- `update_project_page` — ajoute une note à la page Notion d'un projet
+
+**Comportement `create_project`** : crée la page Notion + entrée SQLite simultanément
+
+**Config** : `NOTION_PROJECTS_PARENT_ID` (optionnel, défaut = INBOX)
+
+**Tools standards mis à jour (20)** : + `get_project_brief`, `update_project_page`
+
+---
+
+*Dernière mise à jour : 2026-02-24 — Session #14 — REFONTE AIRTABLE + NOTION-PROJECTS ✅*

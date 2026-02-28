@@ -1,25 +1,28 @@
 import * as msal from '@azure/msal-node';
-import { CONFIG } from '../config/index.js';
 
 let cca = null;
 
 export function initMsGraphAuth() {
-  if (!CONFIG.msGraphClientId || !CONFIG.msGraphClientSecret || !CONFIG.msGraphTenantId) {
+  const clientId     = process.env.MS_GRAPH_CLIENT_ID;
+  const clientSecret = process.env.MS_GRAPH_CLIENT_SECRET;
+  const tenantId     = process.env.MS_GRAPH_TENANT_ID;
+
+  if (!clientId || !clientSecret || !tenantId) {
     console.log(JSON.stringify({
       level: 'info',
       event: 'msgraph_auth_not_configured'
     }));
     return null;
   }
-  
+
   const msalConfig = {
     auth: {
-      clientId: CONFIG.msGraphClientId,
-      clientSecret: CONFIG.msGraphClientSecret,
-      authority: `https://login.microsoftonline.com/${CONFIG.msGraphTenantId}`
+      clientId,
+      clientSecret,
+      authority: `https://login.microsoftonline.com/${tenantId}`
     }
   };
-  
+
   cca = new msal.ConfidentialClientApplication(msalConfig);
   return cca;
 }

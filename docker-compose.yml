@@ -6,16 +6,49 @@ services:
       - "3100:3100"
     volumes:
       - ./data:/app/data
+      - ./data/workspace:/app/data/workspace
+      - ./data/exports:/app/data/exports
+      - ./data/uploads:/app/data/uploads
     env_file:
       - .env
     restart: unless-stopped
     networks:
-      - dispatcher-network
+      dispatcher-network:
+        aliases:
+          - dispatcher-core
+          - dispatcher-mental
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3100/health"]
       interval: 30s
       timeout: 10s
       retries: 3
+
+  whatsapp-bridge:
+    build:
+      context: ../dispatcher-whatsapp
+    container_name: dispatcher-whatsapp
+    volumes:
+      - whatsapp_session:/app/session
+    environment:
+      - DISPATCHER_URL=http://dispatcher-mental:3100
+      - WATCHED_GROUPS=basket
+      - WHATSAPP_USER_ID=nico
+      - BATCH_DELAY_MS=30000
+    networks:
+      - dispatcher-network
+    restart: unless-stopped
+    depends_on:
+      - dispatcher-core
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: dispatcher-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - dispatcher-network
+    restart: unless-stopped
+    # Pas de ports exposés à l'extérieur
 
   n8n:
     image: n8nio/n8n:latest
@@ -75,3 +108,5 @@ volumes:
   caddy_data:
   caddy_config:
   caddy_logs:
+  ollama_data:
+  whatsapp_session:

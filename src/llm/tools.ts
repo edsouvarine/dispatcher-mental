@@ -1,71 +1,62 @@
 export const tools = [
   {
     name: "create_task",
-    description: "Créer une tâche dans le Journal Airtable (pro). Pour les tâches perso, utiliser add_to_notion (base objectifs ou inbox).",
+    description: "Créer une tâche personnelle dans la Todo list Notion.",
     input_schema: {
       type: "object",
       properties: {
         titre: { type: "string", description: "Titre de la tâche" },
-        categorie: {
-          type: "string",
-          enum: ["Maintenant", "Prochaines commandes", "Administratif", "application", "Evenement", "Agents", "Commandes", "Materiel", "ST", "Véhicule", "Portage", "Recettes"],
-          description: "Catégorie métier : Maintenant=urgent immédiat, Commandes=commandes en cours, Prochaines commandes=à venir, Agents=RH/personnel, Portage=service portage repas, Administratif=papiers/dossiers, Materiel=équipements, Véhicule=véhicule, ST=sous-traitant, Evenement=événement, application=logiciel/app, Recettes=menus/recettes"
-        },
         priorite: {
           type: "string",
           enum: ["normal", "prioritaire", "top"],
-          description: "normal → '0 A faire', prioritaire → 'PRIORITAIRE', top → 'Top 1'"
+          description: "normal → 'À faire', prioritaire → 'Prioritaire', top → 'Top 1'"
         },
-        deadline: { type: "string", description: "Date d'échéance au format YYYY-MM-DDTHH:MM:SS ou YYYY-MM-DD" },
-        contenu: { type: "string", description: "Détails, description ou notes sur la tâche" },
-        contact_name: { type: "string", description: "Nom d'un contact lié (cherché dans le Carnet d'adresses)" },
-        perso: { type: "boolean", description: "true si la tâche est perso (maison, famille, santé) — coche le champ Perso dans Airtable" }
+        deadline: { type: "string", description: "Date d'échéance au format YYYY-MM-DD" },
+        contenu: { type: "string", description: "Détails ou notes sur la tâche" },
+        categorie: { type: "string", description: "Catégorie libre (ex: maison, santé, finances, admin)" }
       },
       required: ["titre"]
     }
   },
   {
     name: "create_event",
-    description: "Créer un RDV/événement. Pro → enregistrement Airtable Journal + événement Outlook (double entrée, confirmation requise). Perso → Google Calendar directement.",
+    description: "Créer un RDV ou événement dans Google Calendar.",
     input_schema: {
       type: "object",
       properties: {
         titre: { type: "string", description: "Titre du RDV ou événement" },
         rdv_start: { type: "string", description: "Date et heure de début au format YYYY-MM-DDTHH:MM:SS" },
         rdv_end: { type: "string", description: "Date et heure de fin (défaut : +1h)" },
-        domain: { type: "string", enum: ["pro", "perso"], description: "pro → Airtable+Outlook (avec confirmation), perso → Google Calendar" },
-        contact_name: { type: "string", description: "Nom du contact invité (optionnel, cherché dans le Carnet d'adresses)" },
         contenu: { type: "string", description: "Détails ou ordre du jour" }
       },
-      required: ["titre", "rdv_start", "domain"]
+      required: ["titre", "rdv_start"]
     }
   },
   {
     name: "draft_email",
-    description: "Rédiger un brouillon de mail et le soumettre à validation sur Telegram avant envoi. Le brouillon est créé dans Airtable Journal, puis présenté avec boutons Envoyer/Annuler. L'envoi via Outlook se fait uniquement après confirmation.",
+    description: "Créer un brouillon de mail dans Gmail. Une confirmation est envoyée sur Telegram.",
     input_schema: {
       type: "object",
       properties: {
         sujet: { type: "string", description: "Objet du mail" },
         contenu: { type: "string", description: "Corps complet du mail rédigé" },
-        contact_name: { type: "string", description: "Nom du destinataire (cherché dans le Carnet d'adresses)" },
+        destinataire: { type: "string", description: "Adresse email ou nom du destinataire" },
         urgence: { type: "string", enum: ["urgent", "normal"], description: "Niveau d'urgence" }
       },
-      required: ["sujet", "contenu", "contact_name"]
+      required: ["sujet", "contenu"]
     }
   },
   {
     name: "save_note",
-    description: "Sauvegarder une note ou idée. Pro → Notion inbox. Perso → Notion (inbox/idees/journal selon la nature).",
+    description: "Sauvegarder une note ou idée dans Notion (inbox par défaut, idees pour les idées).",
     input_schema: {
       type: "object",
       properties: {
         content: { type: "string", description: "Contenu de la note" },
         category: { type: "string", enum: ["idee", "reflexion", "reference", "projet"], description: "Catégorie" },
-        domain: { type: "string", enum: ["pro", "perso"], description: "Domaine pro ou perso" },
         linked_project: { type: "string", description: "Projet lié si pertinent" }
       },
-      required: ["content", "domain"]
+      required: ["content"]
     }
   },
   {
@@ -126,14 +117,14 @@ export const tools = [
   },
   {
     name: "add_to_notion",
-    description: "Ajouter du contenu dans Notion (second cerveau perso) : idée, réflexion, entrée de journal, élément de liste, fiche de connaissance. Utiliser pour tout contenu perso qui mérite d'être structuré et retrouvé plus tard.",
+    description: "Ajouter du contenu dans Notion (second cerveau perso) : idée, réflexion, élément de liste, fiche de connaissance. Utiliser pour tout contenu qui mérite d'être structuré et retrouvé plus tard.",
     input_schema: {
       type: "object",
       properties: {
         database: {
           type: "string",
-          enum: ["inbox", "journal", "idees", "lectures", "objectifs", "courses", "sante"],
-          description: "Base Notion cible. inbox = captures rapides, journal = réflexions du jour, idees = idées à explorer, lectures = articles/livres/podcasts, objectifs = objectifs et suivi, courses = liste de courses, sante = rdv et notes santé"
+          enum: ["inbox", "idees", "lectures", "objectifs", "courses", "sante"],
+          description: "Base Notion cible. inbox = captures rapides, idees = idées à explorer, lectures = articles/livres/podcasts, objectifs = objectifs et suivi, courses = liste de courses, sante = rdv et notes santé"
         },
         title: { type: "string", description: "Titre de l'entrée" },
         content: { type: "string", description: "Contenu détaillé (supporte le markdown)" },
@@ -160,7 +151,7 @@ export const tools = [
         query: { type: "string", description: "Termes de recherche" },
         database: {
           type: "string",
-          enum: ["inbox", "journal", "idees", "lectures", "objectifs", "courses", "sante", "all"],
+          enum: ["inbox", "idees", "lectures", "objectifs", "courses", "sante", "all"],
           description: "Où chercher (all = toutes les bases). Défaut: all"
         },
         limit: {
@@ -228,18 +219,14 @@ export const tools = [
   },
   {
     name: "read_tasks",
-    description: "Lire les tâches du Journal Airtable (pro). Utiliser pour : voir ce qui est en cours, vérifier les retards, faire un point par catégorie, préparer un briefing.",
+    description: "Lire les tâches de la Todo Notion personnelle. Utiliser pour : voir ce qui est en cours, vérifier les retards, faire un bilan.",
     input_schema: {
       type: "object",
       properties: {
         filter: {
           type: "string",
-          enum: ["pending", "overdue", "today", "categorie", "all"],
-          description: "pending = non terminées, overdue = deadline dépassée, today = deadline aujourd'hui, categorie = filtrer par catégorie, all = toutes"
-        },
-        categorie: {
-          type: "string",
-          description: "Catégorie à filtrer (nécessaire si filter=categorie). Ex: Commandes, Portage, Agents"
+          enum: ["pending", "overdue", "today", "all"],
+          description: "pending = non terminées, overdue = deadline dépassée, today = deadline aujourd'hui, all = toutes"
         },
         limit: {
           type: "integer",
@@ -251,13 +238,13 @@ export const tools = [
   },
   {
     name: "update_task",
-    description: "Mettre à jour une tâche du Journal. Utiliser quand Nico dit 'c'est fait', 'reporte à...', 'c'est devenu urgent'. Fournir task_id OU title_search.",
+    description: "Mettre à jour une tâche de la Todo Notion. Fournir task_id (ID Notion) OU title_search.",
     input_schema: {
       type: "object",
       properties: {
         task_id: {
           type: "string",
-          description: "ID Airtable de la tâche (récupéré via read_tasks)"
+          description: "ID Notion de la tâche (récupéré via read_tasks)"
         },
         title_search: {
           type: "string",
@@ -268,16 +255,12 @@ export const tools = [
           properties: {
             status: {
               type: "string",
-              enum: ["0 A faire", "1 Suivi", "3 Fait", "PRIORITAIRE", "Top 1"],
-              description: "Nouveau statut. '3 Fait' + realise=true pour marquer terminé."
+              enum: ["À faire", "Prioritaire", "Top 1", "Suivi", "Archivé"],
+              description: "Nouveau statut. 'Archivé' pour marquer terminé."
             },
-            categorie: {
-              type: "string",
-              enum: ["Maintenant", "Prochaines commandes", "Administratif", "application", "Evenement", "Agents", "Commandes", "Materiel", "ST", "Véhicule", "Portage", "Recettes"]
-            },
-            deadline: { type: "string", description: "Nouvelle deadline YYYY-MM-DDTHH:MM:SS" },
+            deadline: { type: "string", description: "Nouvelle deadline YYYY-MM-DD" },
             contenu:  { type: "string", description: "Mise à jour du contenu/notes" },
-            realise:  { type: "boolean", description: "true pour cocher 'réalisé'" }
+            categorie: { type: "string", description: "Nouvelle catégorie" }
           }
         }
       },
@@ -317,15 +300,10 @@ export const tools = [
   },
   {
     name: "read_emails",
-    description: "Lire les mails récents ou non lus. Pro → Outlook, Perso → Gmail. Utiliser pour trier la boîte, vérifier ce qui attend une réponse, ou faire un point sur les mails.",
+    description: "Lire les mails Gmail récents ou non lus.",
     input_schema: {
       type: "object",
       properties: {
-        domain: {
-          type: "string",
-          enum: ["pro", "perso"],
-          description: "pro → Outlook, perso → Gmail"
-        },
         filter: {
           type: "string",
           enum: ["unread", "recent", "flagged", "from_contact"],
@@ -340,20 +318,15 @@ export const tools = [
           description: "Nombre max de mails à récupérer (défaut 10, max 20)"
         }
       },
-      required: ["domain", "filter"]
+      required: ["filter"]
     }
   },
   {
     name: "search_emails",
-    description: "Chercher un mail spécifique par mots-clés dans le sujet, le contenu ou l'expéditeur. Utiliser quand le message fait référence à un mail précis ('le mail de Pomona', 'la facture de...').",
+    description: "Chercher un mail dans Gmail par mots-clés (sujet, contenu, expéditeur).",
     input_schema: {
       type: "object",
       properties: {
-        domain: {
-          type: "string",
-          enum: ["pro", "perso"],
-          description: "pro → Outlook, perso → Gmail"
-        },
         query: {
           type: "string",
           description: "Termes de recherche (sujet, contenu, expéditeur)"
@@ -363,24 +336,19 @@ export const tools = [
           description: "Nombre max de résultats (défaut 5)"
         }
       },
-      required: ["domain", "query"]
+      required: ["query"]
     }
   },
   {
     name: "read_calendar",
-    description: "Consulter le calendrier. Pro → Outlook, Perso → Google Calendar, all → les deux fusionnés. Utiliser pour : voir le programme du jour/semaine, vérifier la disponibilité avant de planifier, préparer un briefing.",
+    description: "Consulter Google Calendar. Voir le programme du jour/semaine, vérifier les disponibilités.",
     input_schema: {
       type: "object",
       properties: {
-        domain: {
-          type: "string",
-          enum: ["pro", "perso", "all"],
-          description: "pro → Outlook, perso → Google Calendar, all → les deux"
-        },
         range: {
           type: "string",
           enum: ["today", "tomorrow", "week", "custom"],
-          description: "Plage temporelle. today = aujourd'hui, tomorrow = demain, week = 7 prochains jours, custom = dates personnalisées"
+          description: "today = aujourd'hui, tomorrow = demain, week = 7 prochains jours, custom = dates personnalisées"
         },
         start_date: {
           type: "string",
@@ -391,7 +359,7 @@ export const tools = [
           description: "Date de fin si range=custom (YYYY-MM-DD)"
         }
       },
-      required: ["domain", "range"]
+      required: ["range"]
     }
   }
 ];

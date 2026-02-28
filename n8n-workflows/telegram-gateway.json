@@ -4,17 +4,15 @@
     {
       "parameters": {
         "updates": [
-          "message"
+          "message",
+          "callback_query"
         ]
       },
       "id": "telegram-trigger-node",
       "name": "Telegram Trigger",
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.1,
-      "position": [
-        250,
-        300
-      ],
+      "position": [250, 300],
       "webhookId": "telegram-webhook",
       "credentials": {
         "telegramApi": {
@@ -28,7 +26,7 @@
         "conditions": {
           "string": [
             {
-              "value1": "={{ $json.message.from.id }}",
+              "value1": "={{ ($json.message?.from?.id || $json.callback_query?.from?.id)?.toString() }}",
               "value2": "8339818254"
             }
           ]
@@ -38,23 +36,121 @@
       "name": "Filtre Autorisation",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [
-        450,
-        300
-      ]
+      "position": [450, 300]
     },
     {
       "parameters": {
-        "jsCode": "const message = $input.first().json.message;\n\nlet domain = null;\nlet text = message.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '');\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '');\n} else if (text === '/synthese') {\n  return {\n    json: {\n      text: 'synthese',\n      from: message.from.id.toString(),\n      timestamp: message.date * 1000,\n      domain: null,\n      metadata: { chatId: message.chat.id }\n    }\n  };\n}\n\nreturn {\n  json: {\n    text: text,\n    from: message.from.id.toString(),\n    timestamp: message.date * 1000,\n    domain: domain,\n    metadata: { chatId: message.chat.id }\n  }\n};"
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.callback_query ? 'callback' : 'message' }}",
+              "value2": "callback"
+            }
+          ]
+        }
+      },
+      "id": "route-type-node",
+      "name": "Route Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cb = $input.first().json.callback_query;\nreturn {\n  json: {\n    callback_query_id: cb.id,\n    data: cb.data,\n    from: cb.from.id.toString()\n  }\n};"
+      },
+      "id": "prepare-callback-node",
+      "name": "Prepare Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 150]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dispatcher-mental:3100/webhook/callback",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "call-dispatcher-callback-node",
+      "name": "Call Dispatcher Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1050, 150]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message.photo ? 'photo' : 'text' }}",
+              "value2": "photo"
+            }
+          ]
+        }
+      },
+      "id": "check-photo-node",
+      "name": "Check Photo",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $input.first().json.message;\nconst photos = msg.photo;\nconst largest = photos[photos.length - 1];\nreturn {\n  json: {\n    text: msg.caption || 'photo',\n    from: msg.from.id.toString(),\n    timestamp: msg.date * 1000,\n    domain: null,\n    metadata: { chatId: msg.chat.id, photoFileId: largest.file_id }\n  }\n};"
+      },
+      "id": "prepare-photo-node",
+      "name": "Prepare Photo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dispatcher-mental:3100/webhook/telegram",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "call-dispatcher-photo-node",
+      "name": "Call Dispatcher Photo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Prepare Photo').item.json.metadata.chatId }}",
+        "text": "={{ $json.data.reply }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "send-response-photo-node",
+      "name": "Send Response Photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1450, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "TY0eOgLzaJh4jWvl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $input.first().json.message;\n\nlet domain = null;\nlet text = msg.text || '';\n\nif (text.startsWith('/pro')) {\n  domain = 'pro';\n  text = text.replace(/^\\/pro\\s*/, '').trim();\n  if (!text) text = 'pro';\n} else if (text.startsWith('/perso')) {\n  domain = 'perso';\n  text = text.replace(/^\\/perso\\s*/, '').trim();\n  if (!text) text = 'perso';\n} else if (text === '/synthese') {\n  return {\n    json: {\n      text: 'synthese',\n      from: msg.from.id.toString(),\n      timestamp: msg.date * 1000,\n      domain: null,\n      metadata: { chatId: msg.chat.id }\n    }\n  };\n}\n\nif (!text) text = msg.text || 'message';\n\nreturn {\n  json: {\n    text: text,\n    from: msg.from.id.toString(),\n    timestamp: msg.date * 1000,\n    domain: domain,\n    metadata: { chatId: msg.chat.id }\n  }\n};"
       },
       "id": "prepare-payload-node",
       "name": "Prepare Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        650,
-        200
-      ]
+      "position": [1050, 500]
     },
     {
       "parameters": {
@@ -69,10 +165,7 @@
       "name": "Call Dispatcher",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        850,
-        200
-      ]
+      "position": [1250, 500]
     },
     {
       "parameters": {
@@ -86,10 +179,7 @@
       "name": "Send Response",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [
-        1050,
-        200
-      ],
+      "position": [1450, 500],
       "credentials": {
         "telegramApi": {
           "id": "TY0eOgLzaJh4jWvl",
@@ -107,10 +197,7 @@
       "name": "Refus Accès",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [
-        650,
-        400
-      ],
+      "position": [650, 550],
       "credentials": {
         "telegramApi": {
           "id": "TY0eOgLzaJh4jWvl",
@@ -121,55 +208,40 @@
   ],
   "connections": {
     "Telegram Trigger": {
-      "main": [
-        [
-          {
-            "node": "Filtre Autorisation",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Filtre Autorisation", "type": "main", "index": 0}]]
     },
     "Filtre Autorisation": {
       "main": [
-        [
-          {
-            "node": "Prepare Payload",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Refus Accès",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{"node": "Route Type", "type": "main", "index": 0}],
+        [{"node": "Refus Accès", "type": "main", "index": 0}]
       ]
+    },
+    "Route Type": {
+      "main": [
+        [{"node": "Prepare Callback", "type": "main", "index": 0}],
+        [{"node": "Check Photo", "type": "main", "index": 0}]
+      ]
+    },
+    "Prepare Callback": {
+      "main": [[{"node": "Call Dispatcher Callback", "type": "main", "index": 0}]]
+    },
+    "Check Photo": {
+      "main": [
+        [{"node": "Prepare Photo", "type": "main", "index": 0}],
+        [{"node": "Prepare Payload", "type": "main", "index": 0}]
+      ]
+    },
+    "Prepare Photo": {
+      "main": [[{"node": "Call Dispatcher Photo", "type": "main", "index": 0}]]
+    },
+    "Call Dispatcher Photo": {
+      "main": [[{"node": "Send Response Photo", "type": "main", "index": 0}]]
     },
     "Prepare Payload": {
-      "main": [
-        [
-          {
-            "node": "Call Dispatcher",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Call Dispatcher", "type": "main", "index": 0}]]
     },
     "Call Dispatcher": {
-      "main": [
-        [
-          {
-            "node": "Send Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Send Response", "type": "main", "index": 0}]]
     }
   },
   "settings": {

@@ -89,7 +89,65 @@ export function initDatabase() {
     );
     
     CREATE INDEX IF NOT EXISTS idx_heartbeat_recent ON heartbeat_log(sent_at DESC);
+
+    CREATE TABLE IF NOT EXISTS pending_clarifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      question TEXT NOT NULL,
+      options TEXT,
+      fragment_id INTEGER REFERENCES fragments(id),
+      resolved_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_clarif_pending ON pending_clarifications(user_id, resolved_at)
+      WHERE resolved_at IS NULL;
+
+    CREATE TABLE IF NOT EXISTS sandbox_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      status TEXT CHECK(status IN ('paused','completed','stopped')) DEFAULT 'paused',
+      messages_json TEXT NOT NULL,
+      partial_response_json TEXT NOT NULL,
+      all_actions_json TEXT NOT NULL,
+      model TEXT NOT NULL,
+      task_type TEXT NOT NULL,
+      turns_done INTEGER NOT NULL,
+      total_output_tokens INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sandbox_sessions_user ON sandbox_sessions(user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS todo_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      telegram_message_id INTEGER NOT NULL UNIQUE,
+      task_ids_json TEXT NOT NULL,
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS twa_tokens (
+      id TEXT PRIMARY KEY,
+      sujet TEXT NOT NULL,
+      contenu TEXT NOT NULL,
+      destinataire TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      used INTEGER DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_twa_tokens_expires ON twa_tokens(expires_at);
   `);
+
+  // Migration : ajouter notion_page_id si absent
+  try {
+    db.exec(`ALTER TABLE projects ADD COLUMN notion_page_id TEXT;`);
+  } catch (_) { /* colonne déjà présente */ }
+
+  // Migration : ajouter embedding aux fragments si absent
+  try {
+    db.exec(`ALTER TABLE fragments ADD COLUMN embedding TEXT;`);
+  } catch (_) { /* colonne déjà présente */ }
   
   // Pré-remplir les projets actifs
   const insertProject = db.prepare(`

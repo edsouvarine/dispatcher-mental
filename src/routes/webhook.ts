@@ -1,17 +1,23 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { callLLM, type Message, type ContentBlock } from '../llm/client.js';
-import { executeSingleTool } from '../llm/executor.js';
 import { buildContext } from '../llm/context-builder.js';
-import { saveFragment } from '../db/fragments.js';
-import { answerCallbackQuery } from '../telegram/inline-buttons.js';
+import { runAgenticLoop } from '../llm/agentic-loop.js';
+import { saveFragment, saveEmbedding } from '../db/fragments.js';
+import { answerCallbackQuery, sendSandboxPausePrompt, sendWithButtons, editTodoMessage, sendTodoList, sendIdeaButtons, sendTaskButtons } from '../telegram/inline-buttons.js';
+import { getTwaToken, markTwaTokenUsed, deleteTwaToken } from '../db/twa-tokens.js';
+import { createGmailDraft } from '../connectors/google-mail.js';
 import { getActiveProjects } from '../db/projects.js';
+import { triggerMailSend, triggerRdvCreate, deleteRecord } from '../connectors/airtable.js';
+import { getEmbedding } from '../connectors/ollama.js';
+import { sendTelegramMessage } from '../telegram/sender.js';
+import { transcribePhotoFromTelegram } from '../telegram/vision.js';
+import { getSandboxSession, updateSandboxSessionStatus, updateSandboxSessionForResume } from '../db/sandbox-sessions.js';
+import { getTodoMessageByTaskId, saveTodoMessage } from '../db/todo-messages.js';
+import { getTodoById, updateTodo, readTodos, archiveNotionPage } from '../connectors/notion.js';
+import { callLLM } from '../llm/client.js';
 import type { Domain } from '../types/index.js';
 
 const router = Router();
-
-// Nombre maximum de tours dans la boucle agentic
-const MAX_TURNS = 5;
 
 // Validation du payload
 const messageSchema = z.object({
@@ -23,187 +29,6 @@ const messageSchema = z.object({
   metadata: z.any().optional(),
 });
 
-function buildConfirmationReply(reply: string, actions: any[], fragmentId: string | number): string {
-  const summaries: string[] = [];
-
-  for (const action of actions) {
-    const mock = action.result?.mock ? ' *(simulation)*' : '';
-    switch (action.tool) {
-      case 'create_task':
-        summaries.push(`📝 Tâche créée${mock} : ${action.params.title}`);
-        break;
-      case 'create_event':
-        summaries.push(`📅 Événement${mock} : ${action.params.title}`);
-        break;
-      case 'draft_email':
-        summaries.push(`📧 Brouillon${mock} : ${action.params.subject} → ${action.params.to}`);
-        break;
-      case 'save_note':
-        summaries.push(`📌 Note sauvegardée${mock}`);
-        break;
-      case 'set_reminder':
-        summaries.push(`⏰ Rappel : ${action.result?.formatted || action.params.when}`);
-        break;
-      case 'create_project':
-        summaries.push(`📁 Projet créé${mock} : ${action.params.name}`);
-        break;
-      case 'add_to_notion':
-        summaries.push(`📝 Ajouté à Notion${mock} : ${action.params.title} (${action.params.database})`);
-        break;
-      case 'search_notion':
-        summaries.push(`🔍 Recherche Notion${mock} : "${action.params.query}"`);
-        break;
-      case 'ask_clarification':
-        // Already sent directly via Telegram, skip
-        break;
-    }
-  }
-
-  summaries.push(`💾 Fragment #${fragmentId} enregistré`);
-
-  const parts: string[] = [];
-  if (reply && reply !== '✅ Actions traitées') parts.push(reply);
-  if (summaries.length > 0) parts.push(summaries.join('\n'));
-
-  return parts.join('\n\n') || '✅ Actions traitées';
-}
-
-/**
- * Boucle agentic principale
- * Le LLM appelle des tools, reçoit les résultats, et peut enchaîner jusqu'à MAX_TURNS tours
- */
-async function runAgenticLoop(
-  initialMessage: string,
-  context: string,
-  userId: string
-): Promise<{ reply: string; actions: any[]; turns: number }> {
-  const allActions: any[] = [];
-  
-  // Construire le message initial avec contexte
-  const contextMessage = context
-    ? `${context}\n\n## Nouveau message\n${initialMessage}`
-    : initialMessage;
-
-  // Initialiser l'historique des messages
-  const messages: Message[] = [
-    { role: 'user', content: contextMessage }
-  ];
-
-  let turn = 0;
-  let finalReply = '';
-
-  while (turn < MAX_TURNS) {
-    turn++;
-    console.log(JSON.stringify({
-      level: 'info',
-      event: 'agentic_turn_start',
-      turn,
-      maxTurns: MAX_TURNS
-    }));
-
-    // Appeler le LLM avec l'historique complet
-    const response = await callLLM(messages);
-
-    // Vérifier si le LLM veut utiliser des tools
-    const hasToolUse = response.content.some((block: any) => block.type === 'tool_use');
-    const textBlocks = response.content.filter((block: any) => block.type === 'text');
-    
-    // Extraire le texte de réponse
-    const turnReply = textBlocks.map((b: any) => b.text).join('\n');
-
-    if (!hasToolUse) {
-      // Le LLM a répondu sans tool → fin de la boucle
-      finalReply = turnReply || '✅ Actions traitées';
-      console.log(JSON.stringify({
-        level: 'info',
-        event: 'agentic_turn_end',
-        turn,
-        reason: 'no_tool_use',
-        totalActions: allActions.length
-      }));
-      break;
-    }
-
-    // Le LLM veut utiliser des tools → les exécuter
-    const toolResults: ContentBlock[] = [];
-    
-    for (const block of response.content) {
-      if (block.type === 'tool_use') {
-        const toolBlock = block as any;
-        console.log(JSON.stringify({
-          level: 'info',
-          event: 'tool_call',
-          turn,
-          tool: toolBlock.name,
-          toolInput: JSON.stringify(toolBlock.input).substring(0, 200)
-        }));
-
-        // Exécuter le tool
-        const result = await executeSingleTool(toolBlock.name, toolBlock.input, userId);
-        
-        allActions.push({
-          tool: toolBlock.name,
-          params: toolBlock.input,
-          result: result
-        });
-
-        // Formater le résultat pour le renvoyer au LLM
-        toolResults.push({
-          type: 'tool_result',
-          tool_use_id: toolBlock.id,
-          content: JSON.stringify(result)
-        } as ContentBlock);
-
-        console.log(JSON.stringify({
-          level: 'info',
-          event: 'tool_result',
-          turn,
-          tool: toolBlock.name,
-          success: result.success
-        }));
-      }
-    }
-
-    // Ajouter la réponse de l'assistant à l'historique
-    messages.push({
-      role: 'assistant',
-      content: response.content as ContentBlock[]
-    });
-
-    // Ajouter les résultats des tools comme nouveau message utilisateur
-    messages.push({
-      role: 'user',
-      content: toolResults
-    });
-
-    console.log(JSON.stringify({
-      level: 'info',
-      event: 'agentic_turn_complete',
-      turn,
-      toolsExecuted: toolResults.length
-    }));
-
-    // Si c'est le dernier tour, on récupère quand même une réponse finale
-    if (turn === MAX_TURNS) {
-      console.log(JSON.stringify({
-        level: 'warn',
-        event: 'agentic_max_turns_reached',
-        maxTurns: MAX_TURNS
-      }));
-      
-      // Un dernier appel pour obtenir une réponse textuelle
-      const finalResponse = await callLLM(messages);
-      const finalTextBlocks = finalResponse.content.filter((block: any) => block.type === 'text');
-      finalReply = finalTextBlocks.map((b: any) => b.text).join('\n') || '✅ Actions traitées (maximum de tours atteint)';
-    }
-  }
-
-  return {
-    reply: finalReply,
-    actions: allActions,
-    turns: turn
-  };
-}
 
 // POST /webhook/telegram - Réception des messages depuis n8n
 router.post('/telegram', async (req, res, next) => {
@@ -227,16 +52,63 @@ router.post('/telegram', async (req, res, next) => {
       timestamp: new Date(message.timestamp).toISOString()
     }));
 
+    // === VISION : transcription photo manuscrite ===
+    let messageText = message.text;
+    if (message.metadata?.photoFileId) {
+      await sendTelegramMessage('📷 Lecture de ta note…');
+      try {
+        const caption = message.text !== 'photo' ? message.text : undefined;
+        messageText = await transcribePhotoFromTelegram(message.metadata.photoFileId, caption);
+        console.log(JSON.stringify({ level: 'info', event: 'vision_transcribed', chars: messageText.length }));
+        // Afficher la transcription avant traitement pour que l'utilisateur sache ce qui a été lu
+        await sendTelegramMessage(`📝 _Note lue :_\n"${messageText}"\n\n⚙️ Traitement en cours…`);
+      } catch (err: any) {
+        console.log(JSON.stringify({ level: 'warn', event: 'vision_error', error: err.message }));
+        // fallback : utiliser la légende ou un texte par défaut
+        messageText = message.text !== 'photo' ? message.text : 'Note (transcription échouée)';
+        await sendTelegramMessage('⚠️ Impossible de lire la note. Utilisation de la légende.');
+      }
+    }
+
     // Build context
-    const context = buildContext(message.from);
+    const context = await buildContext(message.from, messageText);
 
     // === BOUCLE AGENTIC ===
-    const result = await runAgenticLoop(message.text, context, message.from);
+    const result = await runAgenticLoop(messageText, context, message.from);
+
+    // Session sandbox en pause → les boutons ont déjà été envoyés sur Telegram
+    if (result.paused_for_continuation) {
+      const fragmentId = saveFragment({
+        userId: message.from,
+        messageText: messageText,
+        parsedIntent: JSON.stringify(result.actions.map((a: {tool: string}) => a.tool)),
+        actionsTaken: JSON.stringify(result.actions),
+        domain: 'ambiguous',
+        linkedProject: null
+      });
+      console.log(JSON.stringify({
+        level: 'info',
+        event: 'sandbox_session_paused',
+        fragmentId,
+        sessionId: result.sessionId,
+        userId: message.from
+      }));
+      return res.json({
+        success: true,
+        data: {
+          messageId: message.id,
+          reply: '⏸ Analyse sandbox en pause — boutons envoyés sur Telegram.',
+          actions: result.actions,
+          turns: result.turns,
+          timestamp: new Date().toISOString(),
+        }
+      });
+    }
 
     // Save fragment avec toutes les actions
     const fragmentId = saveFragment({
       userId: message.from,
-      messageText: message.text,
+      messageText: messageText,
       parsedIntent: JSON.stringify(result.actions.map((a: {tool: string}) => a.tool)),
       actionsTaken: JSON.stringify(result.actions),
       domain: (['pro', 'perso'].includes((result.actions[0] as any)?.params?.domain) ? (result.actions[0] as any).params.domain : 'ambiguous'),
@@ -252,20 +124,30 @@ router.post('/telegram', async (req, res, next) => {
       userId: message.from
     }));
 
-    // Build enriched reply with action confirmation
-    const enrichedReply = buildConfirmationReply(result.reply, result.actions, fragmentId);
-
     res.json({
       success: true,
       data: {
         messageId: message.id,
-        reply: enrichedReply,
+        reply: result.reply || '✅ Actions traitées',
         actions: result.actions,
         turns: result.turns,
         timestamp: new Date().toISOString(),
       },
+      _meta: {
+        model: result.model,
+        taskType: result.taskType,
+      },
     });
+
+    // Boutons contextuels post-action (fire-and-forget, hors réponse HTTP)
+    void sendContextualButtons(result.actions);
   } catch (error) {
+    const isOverloaded = error instanceof Error && (
+      error.message.includes('529') || error.message.toLowerCase().includes('overloaded')
+    );
+    if (isOverloaded) {
+      sendTelegramMessage('⚠️ Claude est surchargé en ce moment. Je n\'ai pas pu traiter ton message — renvoie-le dans quelques minutes.').catch(() => {});
+    }
     next(error);
   }
 });
@@ -317,7 +199,7 @@ router.post('/callback', async (req, res, next) => {
         const projectName = projectSlug.replace(/-/g, ' ');
 
         // Exécuter la création via boucle agentic
-        const context = buildContext(userId);
+        const context = await buildContext(userId);
         const result = await runAgenticLoop(
           `Crée un projet ${domain} : ${projectName}`,
           context,
@@ -335,10 +217,306 @@ router.post('/callback', async (req, res, next) => {
         break;
       }
 
+      case 'confirm_mail': {
+        // L'utilisateur valide l'envoi du brouillon mail
+        const recordId = args[0];
+        if (!recordId) {
+          await answerCallbackQuery(callback_query_id, '❌ ID manquant');
+          return res.json({ success: false, error: 'record_id manquant' });
+        }
+        await triggerMailSend(recordId);
+        await answerCallbackQuery(callback_query_id, '✅ Mail envoyé via Outlook !');
+        res.json({ success: true, action: 'mail_sent', recordId });
+        break;
+      }
+
+      case 'cancel_mail': {
+        // L'utilisateur annule — supprimer le brouillon Airtable
+        const recordId = args[0];
+        if (recordId) await deleteRecord(recordId);
+        await answerCallbackQuery(callback_query_id, '❌ Brouillon annulé');
+        res.json({ success: true, action: 'mail_cancelled' });
+        break;
+      }
+
+      case 'confirm_rdv': {
+        // L'utilisateur confirme la création du RDV (Airtable + Outlook)
+        const recordId = args[0];
+        if (!recordId) {
+          await answerCallbackQuery(callback_query_id, '❌ ID manquant');
+          return res.json({ success: false, error: 'record_id manquant' });
+        }
+        await triggerRdvCreate(recordId);
+        await answerCallbackQuery(callback_query_id, '✅ RDV créé dans Airtable + Outlook !');
+        res.json({ success: true, action: 'rdv_created', recordId });
+        break;
+      }
+
+      case 'cancel_rdv': {
+        // L'utilisateur annule le RDV — supprimer le draft Airtable
+        const recordId = args[0];
+        if (recordId) await deleteRecord(recordId);
+        await answerCallbackQuery(callback_query_id, '❌ RDV annulé');
+        res.json({ success: true, action: 'rdv_cancelled' });
+        break;
+      }
+
+      case 'idea_keep': {
+        await answerCallbackQuery(callback_query_id, '📌 Idée conservée !');
+        res.json({ success: true, action: 'idea_kept' });
+        break;
+      }
+
+      case 'idea_dismiss': {
+        const notionId = args[0];
+        if (notionId) await archiveNotionPage(notionId);
+        await answerCallbackQuery(callback_query_id, '🗑 Idée ignorée');
+        res.json({ success: true, action: 'idea_dismissed' });
+        break;
+      }
+
+      case 'idea_link': {
+        const notionId = args[0];
+        const projects = getActiveProjects() as any[];
+
+        if (projects.length === 0) {
+          await answerCallbackQuery(callback_query_id, '❌ Aucun projet actif');
+          return res.json({ success: false });
+        }
+
+        // Envoyer une liste de projets à choisir (max 8)
+        const projectButtons = projects.slice(0, 8).map(p => [{
+          text: `📁 ${p.name}`,
+          data: `idea_link_to:${p.id}:${notionId}`
+        }]);
+
+        await answerCallbackQuery(callback_query_id, '🔀 Choisis un projet');
+        await sendWithButtons('🔀 *Relier à quel projet ?*', projectButtons);
+        res.json({ success: true, action: 'idea_link_prompted' });
+        break;
+      }
+
+      case 'idea_link_to': {
+        const [projectId, notionId] = args;
+        const projects = getActiveProjects() as any[];
+        const project = projects.find(p => String(p.id) === projectId);
+        const projectName = project?.name || projectId;
+
+        // Ajouter le lien en SQLite (linked_project sur le dernier fragment)
+        await answerCallbackQuery(callback_query_id, `✅ Liée à "${projectName}"`);
+        await sendTelegramMessage(`🔀 Idée reliée au projet *${projectName}*`);
+        res.json({ success: true, action: 'idea_linked', project: projectName });
+        break;
+      }
+
+      case 'task_urgent': {
+        const notionId = args[0];
+        if (notionId) await updateTodo(notionId, { statut: 'Prioritaire' });
+        await answerCallbackQuery(callback_query_id, '⚡ Marquée prioritaire !');
+        res.json({ success: true, action: 'task_urgent_set' });
+        break;
+      }
+
+      case 'task_schedule': {
+        const notionId = args[0];
+        await answerCallbackQuery(callback_query_id, '📅 Quelle date ?');
+        // Envoyer un prompt pour que l'utilisateur réponde avec la date
+        // Le dispatcher aura le contexte via les fragments récents
+        await sendTelegramMessage(
+          `📅 Pour quelle date cette tâche ?\n_Réponds directement (ex : "lundi", "demain", "3 mars")_`,
+        );
+        res.json({ success: true, action: 'task_schedule_prompted', notionId });
+        break;
+      }
+
+      case 'todo_toggle': {
+        const taskId = args[0];
+        if (!taskId) {
+          await answerCallbackQuery(callback_query_id, '❌ ID tâche manquant');
+          return res.json({ success: false });
+        }
+
+        // Retrouver le message Telegram contenant cette tâche
+        const todoMsg = getTodoMessageByTaskId(taskId);
+        if (!todoMsg) {
+          await answerCallbackQuery(callback_query_id, '❌ Message introuvable');
+          return res.json({ success: false });
+        }
+
+        // Statut actuel de la tâche dans Notion
+        const currentTask = await getTodoById(taskId);
+        if (!currentTask) {
+          await answerCallbackQuery(callback_query_id, '❌ Tâche introuvable dans Notion');
+          return res.json({ success: false });
+        }
+
+        // Toggle : pending → Archivé, Archivé → À faire
+        const wasDone = currentTask.statut === 'Archivé';
+        const newStatus = wasDone ? 'À faire' : 'Archivé';
+        await updateTodo(taskId, { statut: newStatus });
+
+        // Recharger toutes les tâches du message pour avoir l'état à jour
+        const updatedTasks = await Promise.all(
+          todoMsg.taskIds.map(id => getTodoById(id))
+        );
+        const validTasks = updatedTasks.filter((t): t is NonNullable<typeof t> => t !== null);
+
+        // Mettre à jour les boutons en place (☐ ↔ ☑)
+        await editTodoMessage(todoMsg.telegramMessageId, validTasks);
+
+        // Répondre silencieusement
+        await answerCallbackQuery(callback_query_id, wasDone ? '↩ Remise à faire' : '✅ Archivée !');
+        res.json({ success: true, action: 'todo_toggled', newStatus });
+        break;
+      }
+
+      case 'continue_sandbox': {
+        const sessionId = args[0];
+        const session = getSandboxSession(sessionId);
+
+        if (!session || session.status !== 'paused') {
+          await answerCallbackQuery(callback_query_id, '❌ Session introuvable ou déjà terminée');
+          return res.json({ success: false, error: 'session not found or not paused' });
+        }
+
+        await answerCallbackQuery(callback_query_id, '▶️ Reprise en cours...');
+        res.json({ success: true, action: 'sandbox_resuming' });
+
+        // Reprise asynchrone pour ne pas bloquer la réponse HTTP
+        setImmediate(async () => {
+          try {
+            const messages = JSON.parse(session.messagesJson);
+            const partialResponse = JSON.parse(session.partialResponseJson);
+
+            // Ajouter la réponse partielle + instruction de continuation
+            messages.push({ role: 'assistant', content: partialResponse });
+            messages.push({ role: 'user', content: 'Continue ta réponse depuis là où tu t\'es arrêté.' });
+
+            const response = await callLLM(messages, '', {
+              model: session.model,
+              maxTokens: 2048,
+              taskType: session.taskType,
+            });
+
+            const textBlocks = response.content.filter((b: any) => b.type === 'text');
+            const reply = textBlocks.map((b: any) => b.text).join('\n');
+            const newTotalTokens = session.totalOutputTokens + (response.usage?.output_tokens ?? 0);
+
+            if (response.stop_reason === 'max_tokens') {
+              // Toujours tronqué → mettre à jour la session et reproposer
+              updateSandboxSessionForResume(
+                sessionId,
+                JSON.stringify(messages),
+                JSON.stringify(response.content),
+                newTotalTokens
+              );
+              await sendSandboxPausePrompt(sessionId, newTotalTokens);
+            } else {
+              updateSandboxSessionStatus(sessionId, 'completed');
+              await sendTelegramMessage(reply || '✅ Réponse complète.');
+            }
+          } catch (err: any) {
+            console.error('[sandbox-resume] Error:', err.message);
+            await sendTelegramMessage(`❌ Erreur lors de la reprise sandbox : ${err.message}`);
+          }
+        });
+        break;
+      }
+
+      case 'stop_sandbox': {
+        const sessionId = args[0];
+        if (sessionId) updateSandboxSessionStatus(sessionId, 'stopped');
+        await answerCallbackQuery(callback_query_id, '⏹ Analyse arrêtée');
+        await sendTelegramMessage('⏹ Analyse sandbox arrêtée.');
+        res.json({ success: true, action: 'sandbox_stopped' });
+        break;
+      }
+
+      case 'confirm_gmail_draft': {
+        // Récupère le brouillon depuis le token (potentiellement modifié via TWA)
+        const tokenId = args[0];
+        if (!tokenId) {
+          await answerCallbackQuery(callback_query_id, '❌ Token manquant');
+          return res.json({ success: false, error: 'token manquant' });
+        }
+
+        const draft = getTwaToken(tokenId);
+        if (!draft) {
+          await answerCallbackQuery(callback_query_id, '❌ Brouillon expiré ou déjà envoyé');
+          return res.json({ success: false, error: 'token expiré ou introuvable' });
+        }
+
+        try {
+          await createGmailDraft({
+            to:      draft.destinataire || '',
+            subject: draft.sujet,
+            body:    draft.contenu,
+          });
+          markTwaTokenUsed(tokenId);
+          await answerCallbackQuery(callback_query_id, '✅ Brouillon créé dans Gmail !');
+          await sendTelegramMessage(`✅ Brouillon Gmail créé :\n*${draft.sujet}*\nDisponible dans ta boîte Gmail.`);
+          res.json({ success: true, action: 'gmail_draft_created' });
+        } catch (err: any) {
+          await answerCallbackQuery(callback_query_id, '❌ Erreur Gmail');
+          res.json({ success: false, error: err.message });
+        }
+        break;
+      }
+
+      case 'cancel_gmail_draft': {
+        const tokenId = args[0];
+        if (tokenId) deleteTwaToken(tokenId);
+        await answerCallbackQuery(callback_query_id, '❌ Brouillon annulé');
+        res.json({ success: true, action: 'gmail_draft_cancelled' });
+        break;
+      }
+
       default:
         await answerCallbackQuery(callback_query_id, '❓ Action inconnue');
         res.json({ success: false, error: `Action inconnue: ${action}` });
     }
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Envoie des boutons contextuels après certaines actions du dispatcher.
+ * Appelé en fire-and-forget après la réponse HTTP.
+ */
+async function sendContextualButtons(actions: any[]): Promise<void> {
+  for (const action of actions) {
+    if (!action.result?.success || !action.result?.id || action.result?.mock) continue;
+
+    const notionId: string = action.result.id;
+    const title: string = action.params?.title || action.params?.titre || 'Sans titre';
+
+    try {
+      if (action.tool === 'add_to_notion' && action.params?.database === 'idees') {
+        await sendIdeaButtons(notionId, title);
+      } else if (action.tool === 'save_note') {
+        await sendIdeaButtons(notionId, title);
+      } else if (action.tool === 'create_task') {
+        await sendTaskButtons(notionId, title);
+      }
+    } catch (err: any) {
+      console.error(`[contextual-buttons] Error for ${action.tool}:`, err.message);
+    }
+  }
+}
+
+// GET /webhook/todos - Envoie la liste interactive des tâches à la demande
+router.get('/todos', async (_req, res, next) => {
+  try {
+    const todos = await readTodos({ filter: 'pending', limit: 10 });
+    if (todos.length === 0) {
+      return res.json({ success: true, message: 'Aucune tâche en cours' });
+    }
+    const sent = await sendTodoList(todos);
+    if (sent) {
+      saveTodoMessage(sent.messageId, todos.map(t => t.id));
+    }
+    res.json({ success: true, count: todos.length, messageId: sent?.messageId });
   } catch (error) {
     next(error);
   }

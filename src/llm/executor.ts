@@ -4,23 +4,12 @@ import { addReminder } from '../db/reminders.js';
 import { saveClarification } from '../db/clarifications.js';
 import { getEmbedding } from '../connectors/ollama.js';
 import { findSimilarFragments } from '../db/fragments.js';
-import {
-  createJournalTask,
-  createMailDraft,
-  createRdvDraft,
-  getJournalTasks,
-  updateJournalRecord,
-  findTaskByTitle,
-  searchContact,
-  type JournalStatus,
-  type JournalCategorie
-} from '../connectors/airtable.js';
 import { createGoogleEvent, getGoogleEvents } from '../connectors/google-calendar.js';
-import { getOutlookEvents } from '../connectors/msgraph-calendar.js';
 import { createGmailDraft, getGmailEmails, searchGmailEmails } from '../connectors/google-mail.js';
-import { getOutlookEmails, searchOutlookEmails } from '../connectors/msgraph-mail.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
-import { sendMailDraftForApproval, sendRdvForApproval } from '../telegram/inline-buttons.js';
+import { sendGmailDraftForApproval } from '../telegram/inline-buttons.js';
+import { createTwaToken } from '../db/twa-tokens.js';
+import { createTodo, readTodos, updateTodo, findTodoByTitle } from '../connectors/notion.js';
 import { resolveDate } from '../utils/dates.js';
 import { addProject, getActiveProjects, getProjectByName, updateProjectNotionId } from '../db/projects.js';
 import { addToNotion, searchNotion, getNotionTasks, updateNotionPage, createProjectPage, getProjectPage, appendToProjectPage, findPageByName } from '../connectors/notion.js';
@@ -123,153 +112,87 @@ export async function executeSingleTool(toolName: string, params: any, userId: s
 // ==================== EXECUTION DES TOOLS ====================
 
 /**
- * Résout le statut Journal depuis la priorité passée par le LLM.
+ * Résout le statut Notion Todo depuis la priorité passée par le LLM.
  */
-function resolveStatus(priorite?: string): JournalStatus {
-  if (priorite === 'top')        return 'Top 1';
-  if (priorite === 'prioritaire') return 'PRIORITAIRE';
-  return '0 A faire';
-}
-
-/**
- * Cherche un contact dans le Carnet d'adresses et retourne son ID si trouvé.
- */
-async function resolveContactId(contactName?: string): Promise<string | undefined> {
-  if (!contactName) return undefined;
-  const contacts = await searchContact(contactName);
-  if (contacts.length > 0) {
-    console.log(`[TOOL] Contact trouvé: ${contacts[0].nom} (${contacts[0].id})`);
-    return contacts[0].id;
-  }
-  console.warn(`[TOOL] Contact non trouvé: ${contactName}`);
-  return undefined;
+function resolveTodoStatus(priorite?: string): string {
+  if (priorite === 'top')         return 'Top 1';
+  if (priorite === 'prioritaire') return 'Prioritaire';
+  return 'À faire';
 }
 
 async function executeCreateTask(params: any) {
-  if (!CONFIG.airtableApiKey || !CONFIG.airtableBaseId) {
-    console.log(`[MOCK] create_task: ${params.titre}`);
-    return { success: true, mock: true, titre: params.titre };
-  }
-
-  const contactId = await resolveContactId(params.contact_name);
-
-  const result = await createJournalTask({
-    titre:      params.titre,
-    status:     resolveStatus(params.priorite),
-    categorie:  params.categorie as JournalCategorie | undefined,
-    deadline:   params.deadline,
-    contenu:    params.contenu,
-    contactIds: contactId ? [contactId] : undefined,
-    perso:      params.perso === true
+  const result = await createTodo({
+    titre:     params.titre,
+    statut:    resolveTodoStatus(params.priorite),
+    echeance:  params.deadline,
+    contenu:   params.contenu,
+    categorie: params.categorie
   });
-
-  return { success: true, ...result, service: 'airtable_journal' };
+  return { success: result.success, id: result.id, url: result.url, mock: result.mock, error: result.error, service: 'notion_todo' };
 }
 
 async function executeCreateEvent(params: any) {
   const rdvStart = params.rdv_start || resolveDate(`${params.date} ${params.time || '10:00'}`);
   const rdvEnd   = params.rdv_end   || dayjs(rdvStart).add(60, 'minute').toISOString();
 
-  if (params.domain === 'pro') {
-    // PRO → Airtable Journal (draft) + confirmation Telegram → Outlook via automation
-    const contactId = await resolveContactId(params.contact_name);
-
-    const draft = await createRdvDraft({
-      titre:      params.titre,
-      rdvStart,
-      rdvEnd,
-      contenu:    params.contenu,
-      contactIds: contactId ? [contactId] : undefined
+  if (CONFIG.googleRefreshToken) {
+    const result = await createGoogleEvent({
+      title: params.titre,
+      start: rdvStart,
+      end:   rdvEnd,
+      type:  'rdv',
+      reminderMinutes: 15
     });
-
-    // Proposer sur Telegram avec boutons de confirmation
-    await sendRdvForApproval({
-      recordId:    draft.id,
-      titre:       draft.titre,
-      rdvStart:    draft.rdvStart,
-      rdvEnd:      draft.rdvEnd,
-      contactName: params.contact_name
-    });
-
-    // Arrêter la boucle — l'utilisateur doit confirmer
-    return {
-      success:   true,
-      draft:     true,
-      stop_loop: true,
-      id:        draft.id,
-      message:   `RDV proposé sur Telegram pour validation (Airtable + Outlook)`
-    };
-  } else {
-    // PERSO → Google Calendar directement
-    if (CONFIG.googleRefreshToken) {
-      const result = await createGoogleEvent({
-        title: params.titre,
-        start: rdvStart,
-        end:   rdvEnd,
-        type:  'rdv',
-        reminderMinutes: 15
-      });
-      return { success: true, ...result, calendar: 'google' };
-    }
-    console.log(`[MOCK] Google Calendar: ${params.titre}`);
-    return { success: true, mock: true, calendar: 'google_mock' };
+    return { success: true, ...result, calendar: 'google' };
   }
+  console.log(`[MOCK] Google Calendar: ${params.titre}`);
+  return { success: true, mock: true, calendar: 'google_mock' };
 }
 
 async function executeDraftEmail(params: any) {
-  // Chercher le contact destinataire dans le Carnet d'adresses
-  const contactId = await resolveContactId(params.contact_name);
+  if (!CONFIG.googleRefreshToken) {
+    console.log(`[MOCK] draft_email: ${params.sujet}`);
+    return { success: true, mock: true, message: 'Brouillon simulé (Gmail non configuré)' };
+  }
 
-  // Créer le brouillon dans Airtable (sans Envoi → pas d'envoi automatique)
-  const draft = await createMailDraft({
-    sujet:     params.sujet,
-    contenu:   params.contenu,
-    contactId
-  });
+  try {
+    // Créer un token TWA (30 min) pour permettre l'édition avant envoi
+    const tokenId = createTwaToken({
+      sujet:        params.sujet,
+      contenu:      params.contenu,
+      destinataire: params.destinataire || undefined,
+    });
 
-  // Envoyer sur Telegram pour validation avec boutons
-  await sendMailDraftForApproval({
-    recordId:    draft.id,
-    sujet:       draft.sujet,
-    contenu:     draft.contenu,
-    contactName: params.contact_name
-  });
+    const twaUrl = `https://nicolascarlatine.duckdns.org/dispatcher/twa/draft?token=${tokenId}`;
 
-  // Arrêter la boucle — l'utilisateur doit valider avant l'envoi
-  return {
-    success:   true,
-    draft:     true,
-    stop_loop: true,
-    id:        draft.id,
-    message:   `Brouillon créé et soumis à validation sur Telegram`
-  };
+    await sendGmailDraftForApproval({
+      tokenId,
+      sujet:        params.sujet,
+      contenu:      params.contenu,
+      destinataire: params.destinataire || undefined,
+      twaUrl,
+    });
+
+    return { success: true, tokenId, message: 'Brouillon soumis à validation Telegram' };
+  } catch (err: any) {
+    console.error('[TOOL] draft_email error:', err.message);
+    return { success: false, error: err.message };
+  }
 }
 
 async function executeSaveNote(params) {
-  const domain = params.domain || 'pro';
-
-  // Notes perso → Notion (inbox par défaut, sauf si catégorie mappée)
-  if (domain === 'perso') {
-    const categoryToDb: Record<string, string> = {
-      idee: 'idees',
-      reflexion: 'journal',
-      reference: 'inbox',
-      projet: 'inbox'
-    };
-    const notionDb = (categoryToDb[params.category] || 'inbox') as any;
-    return await executeAddToNotion({
-      database: notionDb,
-      title: params.content.substring(0, 100),
-      content: params.content.length > 100 ? params.content : undefined
-    });
-  }
-
-  // Notes pro → Notion inbox
+  const categoryToDb: Record<string, string> = {
+    idee:      'idees',
+    reflexion: 'inbox',
+    reference: 'inbox',
+    projet:    'inbox'
+  };
+  const notionDb = (categoryToDb[params.category] || 'inbox') as any;
   return await executeAddToNotion({
-    database: 'inbox',
-    title: params.content.substring(0, 100),
-    content: params.content.length > 100 ? params.content : undefined,
-    tags: params.linked_project ? [params.linked_project] : undefined
+    database: notionDb,
+    title:    params.content.substring(0, 100),
+    content:  params.content.length > 100 ? params.content : undefined,
+    tags:     params.linked_project ? [params.linked_project] : undefined
   });
 }
 
@@ -577,55 +500,51 @@ async function executeSearchNotion(params) {
 }
 
 /**
- * Lit les tâches depuis le Journal Airtable (pro).
+ * Lit les tâches depuis la Todo Notion.
  */
 async function executeReadTasks(params: {
-  filter: 'pending' | 'overdue' | 'today' | 'categorie' | 'all';
-  categorie?: string;
+  filter: 'pending' | 'overdue' | 'today' | 'all';
   limit?: number;
 }) {
-  const tasks = await getJournalTasks({
-    filter:    params.filter,
-    categorie: params.categorie,
-    limit:     params.limit || 15
+  const tasks = await readTodos({
+    filter: params.filter,
+    limit:  params.limit || 15
   });
-  return { success: true, count: tasks.length, tasks, source: 'airtable_journal' };
+  return { success: true, count: tasks.length, tasks, source: 'notion_todo' };
 }
 
 /**
- * Met à jour une tâche du Journal Airtable.
+ * Met à jour une tâche dans la Todo Notion.
  */
 async function executeUpdateTask(params: {
   task_id?:      string;
   title_search?: string;
   updates: {
     status?:    string;
-    categorie?: string;
     deadline?:  string;
     contenu?:   string;
-    realise?:   boolean;
+    categorie?: string;
   };
 }) {
   let taskId = params.task_id;
 
   if (!taskId && params.title_search) {
-    const found = await findTaskByTitle(params.title_search);
+    const found = await findTodoByTitle(params.title_search);
     if (found.length === 0) return { success: false, error: `Aucune tâche trouvée pour "${params.title_search}"` };
-    if (found.length > 1)  return { success: false, error: 'Plusieurs tâches correspondent', matches: found };
+    if (found.length > 1)  return { success: false, error: 'Plusieurs tâches correspondent', matches: found.map(t => ({ id: t.id, titre: t.titre })) };
     taskId = found[0].id;
   }
 
   if (!taskId) return { success: false, error: 'ID ou titre requis pour identifier la tâche' };
 
-  const result = await updateJournalRecord(taskId, {
-    status:    params.updates.status    as JournalStatus | undefined,
-    categorie: params.updates.categorie as JournalCategorie | undefined,
-    deadline:  params.updates.deadline,
+  const result = await updateTodo(taskId, {
+    statut:    params.updates.status,
+    echeance:  params.updates.deadline,
     contenu:   params.updates.contenu,
-    realise:   params.updates.realise
+    categorie: params.updates.categorie
   });
 
-  return { success: true, service: 'airtable_journal', ...result };
+  return { success: result.success, service: 'notion_todo', id: result.id, url: result.url, error: result.error };
 }
 
 /**
@@ -700,36 +619,23 @@ async function executeScript(params: {
 }
 
 /**
- * Lit les emails depuis Outlook (pro) ou Gmail (perso)
+ * Lit les emails depuis Gmail
  */
 async function executeReadEmails(params: {
-  domain: 'pro' | 'perso';
   filter: 'unread' | 'recent' | 'flagged' | 'from_contact';
   from?: string;
   limit?: number;
 }) {
   try {
-    if (params.domain === 'pro') {
-      if (!CONFIG.msGraphClientId) {
-        return { success: false, error: 'Outlook non configuré', mock: true, emails: [] };
-      }
-      const emails = await getOutlookEmails({
-        filter: params.filter,
-        from: params.from,
-        limit: params.limit || 10
-      });
-      return { success: true, service: 'outlook', count: emails.length, emails };
-    } else {
-      if (!CONFIG.googleRefreshToken) {
-        return { success: false, error: 'Gmail non configuré', mock: true, emails: [] };
-      }
-      const emails = await getGmailEmails({
-        filter: params.filter,
-        from: params.from,
-        limit: params.limit || 10
-      });
-      return { success: true, service: 'gmail', count: emails.length, emails };
+    if (!CONFIG.googleRefreshToken) {
+      return { success: false, error: 'Gmail non configuré', mock: true, emails: [] };
     }
+    const emails = await getGmailEmails({
+      filter: params.filter,
+      from:   params.from,
+      limit:  params.limit || 10
+    });
+    return { success: true, service: 'gmail', count: emails.length, emails };
   } catch (err: any) {
     console.error(`[TOOL] read_emails failed:`, err.message);
     return { success: false, error: err.message };
@@ -737,33 +643,21 @@ async function executeReadEmails(params: {
 }
 
 /**
- * Cherche des emails par mots-clés
+ * Cherche des emails dans Gmail par mots-clés
  */
 async function executeSearchEmails(params: {
-  domain: 'pro' | 'perso';
   query: string;
   limit?: number;
 }) {
   try {
-    if (params.domain === 'pro') {
-      if (!CONFIG.msGraphClientId) {
-        return { success: false, error: 'Outlook non configuré', mock: true, results: [] };
-      }
-      const results = await searchOutlookEmails({
-        query: params.query,
-        limit: params.limit || 5
-      });
-      return { success: true, service: 'outlook', count: results.length, results };
-    } else {
-      if (!CONFIG.googleRefreshToken) {
-        return { success: false, error: 'Gmail non configuré', mock: true, results: [] };
-      }
-      const results = await searchGmailEmails({
-        query: params.query,
-        limit: params.limit || 5
-      });
-      return { success: true, service: 'gmail', count: results.length, results };
+    if (!CONFIG.googleRefreshToken) {
+      return { success: false, error: 'Gmail non configuré', mock: true, results: [] };
     }
+    const results = await searchGmailEmails({
+      query: params.query,
+      limit: params.limit || 5
+    });
+    return { success: true, service: 'gmail', count: results.length, results };
   } catch (err: any) {
     console.error(`[TOOL] search_emails failed:`, err.message);
     return { success: false, error: err.message };
@@ -771,73 +665,51 @@ async function executeSearchEmails(params: {
 }
 
 /**
- * Lit le calendrier depuis Outlook (pro) et/ou Google Calendar (perso)
+ * Lit le calendrier depuis Google Calendar
  */
 async function executeReadCalendar(params: {
-  domain: 'pro' | 'perso' | 'all';
   range: 'today' | 'tomorrow' | 'week' | 'custom';
   start_date?: string;
   end_date?: string;
 }) {
   try {
-    // Résoudre la plage temporelle
     let startDate: string, endDate: string;
     const today = dayjs().startOf('day');
 
     switch (params.range) {
       case 'today':
         startDate = today.toISOString();
-        endDate = today.endOf('day').toISOString();
+        endDate   = today.endOf('day').toISOString();
         break;
       case 'tomorrow':
         startDate = today.add(1, 'day').toISOString();
-        endDate = today.add(1, 'day').endOf('day').toISOString();
+        endDate   = today.add(1, 'day').endOf('day').toISOString();
         break;
       case 'week':
         startDate = today.toISOString();
-        endDate = today.add(7, 'day').endOf('day').toISOString();
+        endDate   = today.add(7, 'day').endOf('day').toISOString();
         break;
       case 'custom':
         startDate = params.start_date ? dayjs(params.start_date).toISOString() : today.toISOString();
-        endDate = params.end_date ? dayjs(params.end_date).endOf('day').toISOString() : today.add(1, 'day').endOf('day').toISOString();
+        endDate   = params.end_date   ? dayjs(params.end_date).endOf('day').toISOString() : today.add(1, 'day').endOf('day').toISOString();
         break;
       default:
         startDate = today.toISOString();
-        endDate = today.endOf('day').toISOString();
+        endDate   = today.endOf('day').toISOString();
     }
 
-    const allEvents: any[] = [];
-
-    if (params.domain === 'pro' || params.domain === 'all') {
-      try {
-        if (CONFIG.msGraphClientId) {
-          const outlookEvents = await getOutlookEvents({ startDate, endDate });
-          allEvents.push(...outlookEvents);
-        }
-      } catch (err: any) {
-        console.error('[CALENDAR] Outlook read error:', err.message);
-      }
+    if (!CONFIG.googleRefreshToken) {
+      return { success: false, error: 'Google Calendar non configuré', events: [] };
     }
 
-    if (params.domain === 'perso' || params.domain === 'all') {
-      try {
-        if (CONFIG.googleRefreshToken) {
-          const googleEvents = await getGoogleEvents({ startDate, endDate });
-          allEvents.push(...googleEvents);
-        }
-      } catch (err: any) {
-        console.error('[CALENDAR] Google read error:', err.message);
-      }
-    }
-
-    // Trier par date de début
-    allEvents.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+    const events = await getGoogleEvents({ startDate, endDate });
+    events.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
     return {
       success: true,
-      count: allEvents.length,
+      count: events.length,
       range: { start: startDate, end: endDate },
-      events: allEvents
+      events
     };
   } catch (err: any) {
     console.error(`[TOOL] read_calendar failed:`, err.message);

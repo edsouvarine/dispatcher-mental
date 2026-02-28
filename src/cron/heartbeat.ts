@@ -172,7 +172,7 @@ Si rien à signaler :
 RIEN`;
 
     const response = await callLLM(prompt, '', {
-      model: 'claude-3-haiku-20240307',
+      model: 'claude-haiku-4-5-20251001',
       maxTokens: 200,
       tools: [],
       systemPrompt: 'Tu analyses des patterns d\'activité. Sois très sélectif : ne signale que ce qui est vraiment utile. Préfère RIEN au spam.'

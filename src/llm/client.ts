@@ -2,8 +2,37 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CONFIG } from '../config/index.js';
 import { tools } from './tools.js';
 import { systemPrompt } from './system-prompt.js';
+import { logLLMUsage } from '../monitoring/llm-usage-tracker.js';
 
 const client = new Anthropic({ apiKey: CONFIG.anthropicApiKey });
+
+const RETRY_DELAYS_MS = [3000, 7000, 15000];
+
+async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const is529 = err instanceof Error && (
+        err.message.includes('529') || err.message.toLowerCase().includes('overloaded')
+      );
+      if (is529 && attempt < RETRY_DELAYS_MS.length) {
+        const delay = RETRY_DELAYS_MS[attempt];
+        console.log(JSON.stringify({
+          level: 'warn',
+          event: 'llm_retry',
+          label,
+          attempt: attempt + 1,
+          delayMs: delay
+        }));
+        await new Promise(r => setTimeout(r, delay));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('withRetry: unreachable');
+}
 
 // Types Anthropic pour les messages
 interface TextBlock {
@@ -36,6 +65,7 @@ interface LLMOptions {
   maxTokens?: number;
   tools?: Anthropic.Tool[];
   systemPrompt?: string;
+  taskType?: string;
 }
 
 /**
@@ -48,9 +78,10 @@ export async function callLLM(
   options: LLMOptions = {}
 ) {
   const model = options.model || CONFIG.dispatcherModel;
-  const maxTokens = options.maxTokens || 1024;
+  const maxTokens = options.maxTokens || 2048;
   const toolsParam = (options.tools !== undefined ? options.tools : tools) as Anthropic.Tool[];
   const sysPrompt = options.systemPrompt || systemPrompt;
+  const taskType = options.taskType || 'dispatch';
 
   let messages: Message[];
 
@@ -76,26 +107,46 @@ export async function callLLM(
 
   const startTime = Date.now();
 
-  const response = await client.messages.create({
-    model: model,
-    max_tokens: maxTokens,
-    system: sysPrompt,
-    tools: toolsParam,
-    messages: messages as Anthropic.MessageParam[]
-  });
+  const response = await withRetry(
+    () => client.messages.create({
+      model: model,
+      max_tokens: maxTokens,
+      system: sysPrompt,
+      tools: toolsParam,
+      messages: messages as Anthropic.MessageParam[]
+    }),
+    `${model}/${taskType}`
+  );
 
   const duration = Date.now() - startTime;
+  const tokensUsed = (response.usage?.input_tokens ?? 0) + (response.usage?.output_tokens ?? 0);
 
   console.log(JSON.stringify({
     level: 'info',
     event: 'llm_response',
     model,
+    taskType,
     durationMs: duration,
     inputTokens: response.usage?.input_tokens,
     outputTokens: response.usage?.output_tokens,
     contentBlocks: response.content?.length,
     stopReason: response.stop_reason
   }));
+
+  // Tracker persistant (non-bloquant)
+  const preview = typeof input === 'string'
+    ? input.substring(0, 100)
+    : (messages[0]?.content as string)?.substring?.(0, 100) ?? '';
+
+  void logLLMUsage({
+    timestamp: new Date().toISOString(),
+    model,
+    taskType,
+    success: true,
+    tokensUsed,
+    latencyMs: duration,
+    messagePreview: preview,
+  });
 
   return response;
 }

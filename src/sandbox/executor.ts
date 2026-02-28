@@ -194,6 +194,10 @@ async function createTarStream(dirPath: string): Promise<NodeJS.ReadableStream> 
 
 // Fonction alternative si Docker n'est pas disponible (mode fallback)
 export async function executeInSandboxFallback({ language, code }: SandboxOptions): Promise<SandboxResult> {
+  if (!code) {
+    return { success: false, error: 'Aucun code fourni (appel outil tronqué ?)', language };
+  }
+
   const { exec } = await import('child_process');
   const { promisify } = await import('util');
   const execAsync = promisify(exec);
@@ -201,20 +205,43 @@ export async function executeInSandboxFallback({ language, code }: SandboxOption
   // Créer un fichier temporaire
   const tmpDir = path.join(CONFIG.dataDir, 'tmp');
   await fs.mkdir(tmpDir, { recursive: true });
-  
+
   const scriptFile = language === 'python' ? 'script.py' : 'script.js';
   const scriptPath = path.join(tmpDir, `${Date.now()}-${scriptFile}`);
-  
+
   await fs.writeFile(scriptPath, code);
-  
-  const command = language === 'python' 
-    ? `cd "${tmpDir}" && AIRTABLE_API_KEY="${CONFIG.airtableApiKey}" AIRTABLE_BASE_ID="${CONFIG.airtableBaseId}" python3 "${scriptPath}"`
-    : `cd "${tmpDir}" && AIRTABLE_API_KEY="${CONFIG.airtableApiKey}" AIRTABLE_BASE_ID="${CONFIG.airtableBaseId}" node "${scriptPath}"`;
+
+  // Copier les helpers Python dans le répertoire d'exécution
+  if (language === 'python') {
+    const helpersDir = path.join(process.cwd(), 'src/sandbox/templates');
+    try {
+      const helpers = await fs.readdir(helpersDir);
+      for (const file of helpers.filter(f => f.endsWith('.py'))) {
+        await fs.copyFile(
+          path.join(helpersDir, file),
+          path.join(tmpDir, file)
+        );
+      }
+    } catch {
+      // Helpers non disponibles, on continue sans
+    }
+  }
+
+  const scriptBasename = path.basename(scriptPath);
+  const envVars = [
+    `AIRTABLE_API_KEY="${CONFIG.airtableApiKey}"`,
+    `AIRTABLE_BASE_ID="${CONFIG.airtableBaseId}"`,
+    `NOTION_API_KEY="${CONFIG.notionApiKey || ''}"`,
+  ].join(' ');
+
+  const command = language === 'python'
+    ? `cd "${tmpDir}" && ${envVars} python3 "${scriptBasename}"`
+    : `cd "${tmpDir}" && ${envVars} node "${scriptBasename}"`;
 
   try {
     const { stdout, stderr } = await execAsync(command, { timeout: 30000 });
     await fs.unlink(scriptPath).catch(() => {});
-    
+
     return {
       success: true,
       output: stdout || stderr,
@@ -222,7 +249,7 @@ export async function executeInSandboxFallback({ language, code }: SandboxOption
     };
   } catch (error: any) {
     await fs.unlink(scriptPath).catch(() => {});
-    
+
     return {
       success: false,
       error: error.message,

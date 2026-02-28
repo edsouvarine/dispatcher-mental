@@ -5,8 +5,8 @@ dotenvConfig();
 
 const envSchema = z.object({
   // LLM
-  DISPATCHER_MODEL: z.string().default('claude-3-haiku-20240307'),
-  REDACTION_MODEL: z.string().default('claude-3-5-sonnet-20241022'),
+  DISPATCHER_MODEL: z.string().default('claude-haiku-4-5-20251001'),
+  REDACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   ANTHROPIC_API_KEY: z.string().min(1, 'ANTHROPIC_API_KEY requise'),
 
   // Telegram
@@ -17,20 +17,17 @@ const envSchema = z.object({
   AIRTABLE_API_KEY: z.string().min(1, 'AIRTABLE_API_KEY requise'),
   AIRTABLE_BASE_ID: z.string().min(1, 'AIRTABLE_BASE_ID requis'),
 
-  // Notion (optionnel pour l'instant - séquence 06b)
+  // Notion
   NOTION_API_KEY: z.string().optional(),
   NOTION_DB_INBOX: z.string().optional(),
-  NOTION_DB_JOURNAL: z.string().optional(),
+  NOTION_DB_TODO: z.string().optional(),
   NOTION_DB_IDEES: z.string().optional(),
   NOTION_DB_LECTURES: z.string().optional(),
   NOTION_DB_OBJECTIFS: z.string().optional(),
   NOTION_DB_COURSES: z.string().optional(),
   NOTION_DB_SANTE: z.string().optional(),
-
-  // Microsoft Graph
-  MS_GRAPH_CLIENT_ID: z.string().optional(),
-  MS_GRAPH_CLIENT_SECRET: z.string().optional(),
-  MS_GRAPH_TENANT_ID: z.string().optional(),
+  // Page parent pour les nouvelles pages projets (défaut: INBOX)
+  NOTION_PROJECTS_PARENT_ID: z.string().optional(),
 
   // Google
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -70,7 +67,7 @@ export const CONFIG = {
   get notionDatabases() {
     return {
       inbox: rawConfig.NOTION_DB_INBOX,
-      journal: rawConfig.NOTION_DB_JOURNAL,
+      todo: rawConfig.NOTION_DB_TODO,
       idees: rawConfig.NOTION_DB_IDEES,
       lectures: rawConfig.NOTION_DB_LECTURES,
       objectifs: rawConfig.NOTION_DB_OBJECTIFS,
@@ -82,13 +79,6 @@ export const CONFIG = {
   get googleClientId() { return rawConfig.GOOGLE_CLIENT_ID; },
   get googleClientSecret() { return rawConfig.GOOGLE_CLIENT_SECRET; },
   get googleRefreshToken() { return rawConfig.GOOGLE_REFRESH_TOKEN; },
-  // Alias Microsoft
-  get msClientId() { return rawConfig.MS_GRAPH_CLIENT_ID; },
-  get msClientSecret() { return rawConfig.MS_GRAPH_CLIENT_SECRET; },
-  get msTenantId() { return rawConfig.MS_GRAPH_TENANT_ID; },
-  get msGraphClientId() { return rawConfig.MS_GRAPH_CLIENT_ID; },
-  get msGraphClientSecret() { return rawConfig.MS_GRAPH_CLIENT_SECRET; },
-  get msGraphTenantId() { return rawConfig.MS_GRAPH_TENANT_ID; },
   // Alias Web Search
   get braveSearchApiKey() { return rawConfig.BRAVE_SEARCH_API_KEY; },
   // Alias supplémentaires
