@@ -1,5 +1,8 @@
 import { CONFIG } from '../config/index.js';
+import { mdToTelegramHtml } from './markdown-to-html.js';
 import type { NotionTodo } from '../connectors/notion.js';
+import { createTaskToken } from '../db/twa-task-tokens.js';
+import { saveSandboxResult } from '../db/sandbox-results.js';
 
 interface Button {
   text: string;
@@ -20,7 +23,7 @@ interface Button {
  *   ]]
  * );
  */
-export async function sendWithButtons(text: string, buttons: Button[][]): Promise<any> {
+export async function sendWithButtons(text: string, buttons: Button[][], chatId?: string): Promise<any> {
   const url = `https://api.telegram.org/bot${CONFIG.telegramBotToken}/sendMessage`;
 
   const keyboard = {
@@ -36,9 +39,9 @@ export async function sendWithButtons(text: string, buttons: Button[][]): Promis
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      chat_id: CONFIG.telegramChatId,
-      text,
-      parse_mode: 'Markdown',
+      chat_id: chatId || CONFIG.telegramChatId,
+      text: mdToTelegramHtml(text),
+      parse_mode: 'HTML',
       reply_markup: keyboard
     })
   });
@@ -62,34 +65,6 @@ export async function answerCallbackQuery(callbackQueryId: string, text?: string
   });
 }
 
-/**
- * Propose de lier un message à un projet existant.
- * Appelé quand le LLM détecte une correspondance avec un projet.
- */
-export async function proposeProjectLink(projectName: string, action: string): Promise<void> {
-  const slug = projectName.toLowerCase().replace(/\s+/g, '-');
-  await sendWithButtons(
-    `🔗 Lier au projet *${projectName}* ?\n_${action}_`,
-    [[
-      { text: '✅ Oui, lier', data: `confirm_link:${slug}` },
-      { text: '❌ Non', data: 'cancel_link' }
-    ]]
-  );
-}
-
-/**
- * Propose la création d'un projet quand plusieurs messages convergent.
- */
-export async function proposeCreateProject(subject: string, domain: 'pro' | 'perso'): Promise<void> {
-  const slug = subject.toLowerCase().replace(/\s+/g, '-');
-  await sendWithButtons(
-    `📁 Plusieurs messages sur *${subject}*.\nCréer un projet pour centraliser ?`,
-    [[
-      { text: '✅ Créer le projet', data: `confirm_project:${slug}:${domain}` },
-      { text: '❌ Non merci', data: 'cancel_project' }
-    ]]
-  );
-}
 
 /**
  * Soumet un brouillon de mail à validation sur Telegram.
@@ -173,93 +148,61 @@ export async function sendIdeaButtons(notionId: string, title: string): Promise<
 }
 
 /**
- * Envoie des boutons après la création d'une tâche.
- * Permet de la marquer urgente ou de planifier une date.
+ * Boutons post-création de tâche — supprimés à la demande utilisateur (2026-03-01).
+ * Fonction conservée pour compatibilité des imports existants mais n'envoie rien.
  */
-export async function sendTaskButtons(notionId: string, title: string): Promise<void> {
-  const preview = title.length > 40 ? title.substring(0, 40) + '…' : title;
-  await sendWithButtons(
-    `📝 *${preview}*\n_Ajustements rapides ?_`,
-    [[
-      { text: '⚡ Urgent', data: `task_urgent:${notionId}` },
-      { text: '📅 Planifier', data: `task_schedule:${notionId}` },
-    ]]
-  );
+export async function sendTaskButtons(_notionId: string, _title: string): Promise<void> {
+  // boutons ⚡ Urgent / 📅 Planifier supprimés
 }
 
-// ─── Todo list interactive ────────────────────────────────────────────────────
+// ─── Todo list TWA ────────────────────────────────────────────────────────────
 
 /**
- * Met à jour uniquement le clavier inline d'un message existant (sans changer le texte).
+ * Envoie un bouton "Ouvrir la liste" (Telegram Mini App) pour la todo list du matin.
+ * Crée un token de session valide 8h et construit l'URL TWA.
  */
-export async function editMessageReplyMarkup(messageId: number, buttons: Button[][]): Promise<void> {
-  const keyboard = {
-    inline_keyboard: buttons.map(row =>
-      row.map(btn => btn.web_app_url
-        ? { text: btn.text, web_app: { url: btn.web_app_url } }
-        : { text: btn.text, callback_data: btn.data }
-      )
-    )
-  };
+export async function sendTodoTwaButton(tasks: NotionTodo[]): Promise<void> {
+  if (tasks.length === 0) return;
 
-  await fetch(`https://api.telegram.org/bot${CONFIG.telegramBotToken}/editMessageReplyMarkup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: CONFIG.telegramChatId,
-      message_id: messageId,
-      reply_markup: keyboard
-    })
-  });
+  const token = createTaskToken(tasks.map(t => t.id));
+  const url = `https://nicolascarlatine.duckdns.org/dispatcher/twa/tasks?token=${token}`;
+
+  const pending = tasks.filter(t => t.statut !== 'Archivé').length;
+  const overdue = tasks.filter(t => {
+    const today = new Date().toISOString().split('T')[0];
+    return t.echeance && t.echeance < today && t.statut !== 'Archivé';
+  }).length;
+
+  const overdueStr = overdue > 0 ? `, ${overdue} en retard ⚠️` : '';
+  const text = `📋 *Tes tâches du matin* (${pending} à faire${overdueStr})`;
+
+  await sendWithButtons(text, [[
+    { text: '📋 Ouvrir la liste', web_app_url: url }
+  ]]);
 }
 
 /**
- * Construit le clavier inline depuis une liste de tâches.
- * Chaque tâche = 1 bouton pleine largeur.
- * ☐ = à faire, ☑ = archivée.
+ * Envoie le résultat d'une mission sandbox avec des boutons pour le sauvegarder dans un projet Notion.
  */
-function buildTodoKeyboard(todos: Pick<NotionTodo, 'id' | 'titre' | 'statut'>[]): Button[][] {
-  const rows: Button[][] = todos.map(todo => {
-    const done = todo.statut === 'Archivé';
-    const icon = done ? '☑' : '☐';
-    // Telegram limite le texte des boutons à ~64 chars
-    const label = `${icon} ${todo.titre}`.substring(0, 62);
-    return [{ text: label, data: `todo_toggle:${todo.id}` }];
-  });
-  return rows;
-}
-
-/**
- * Envoie la liste des tâches sous forme de message avec boutons inline.
- * Retourne le message_id Telegram pour pouvoir le mettre à jour ensuite.
- */
-export async function sendTodoList(todos: NotionTodo[]): Promise<{ messageId: number } | null> {
-  if (todos.length === 0) return null;
-
-  const pending = todos.filter(t => t.statut !== 'Archivé').length;
-  const done = todos.filter(t => t.statut === 'Archivé').length;
-  const doneStr = done > 0 ? `, ${done} faite${done > 1 ? 's' : ''}` : '';
-  const text = `📋 *Tes tâches* (${pending} à faire${doneStr})\n_Appuie sur une tâche pour la cocher_`;
-
-  const keyboard = buildTodoKeyboard(todos);
-  const result = await sendWithButtons(text, keyboard);
-
-  if (result?.ok && result?.result?.message_id) {
-    return { messageId: result.result.message_id };
-  }
-  return null;
-}
-
-/**
- * Met à jour les boutons du message todo en place (☐ → ☑ ou ☑ → ☐).
- * Appelé après chaque clic sur une tâche.
- */
-export async function editTodoMessage(
-  messageId: number,
-  todos: Pick<NotionTodo, 'id' | 'titre' | 'statut'>[]
+export async function sendSandboxResultWithProjectButtons(
+  jobId: string,
+  description: string,
+  output: string,
+  projects: Array<{ id: number; name: string }>
 ): Promise<void> {
-  const keyboard = buildTodoKeyboard(todos);
-  await editMessageReplyMarkup(messageId, keyboard);
+  // Sauvegarder le résultat dans SQLite (24h)
+  saveSandboxResult(jobId, description, output);
+
+  const preview = output.length > 1500 ? output.substring(0, 1500) + '\n…(tronqué)' : output;
+  const text = `✅ *Mission sandbox terminée* \`${jobId}\`\n_${description}_\n\n\`\`\`\n${preview}\n\`\`\`\n\n💾 *Sauvegarder dans un projet Notion ?*`;
+
+  const projectRows: Button[][] = projects.slice(0, 5).map(p => [{
+    text: `📁 ${p.name}`,
+    data: `sandbox_save_to_project:${p.id}:${jobId}`
+  }]);
+  projectRows.push([{ text: '✖ Ne pas sauvegarder', data: `sandbox_discard:${jobId}` }]);
+
+  await sendWithButtons(text, projectRows, CONFIG.sandboxChatId);
 }
 
 /**
@@ -269,11 +212,12 @@ export async function editTodoMessage(
 export async function sendSandboxPausePrompt(sessionId: string, outputTokensSoFar: number): Promise<void> {
   const costEstimate = ((outputTokensSoFar / 1_000_000) * 15 * 0.92).toFixed(3); // USD → EUR approximatif
   await sendWithButtons(
-    `⏸ *Sandbox — réponse tronquée*\n\n📊 Tokens output utilisés : *${outputTokensSoFar.toLocaleString('fr-FR')}*\n💶 Coût estimé jusqu'ici : ~${costEstimate} €\n\nContinuer avec *+2 000 tokens* supplémentaires ?`,
+    `⏸ *Sandbox — réponse tronquée*\n\n📊 Tokens output utilisés : *${outputTokensSoFar.toLocaleString('fr-FR')}*\n💶 Coût estimé jusqu'ici : ~${costEstimate} €\n\nContinuer avec *+32 000 tokens* supplémentaires ?`,
     [[
       { text: '▶️ Continuer (+2 000 tokens)', data: `continue_sandbox:${sessionId}` },
       { text: '⏹ Arrêter', data: `stop_sandbox:${sessionId}` },
-    ]]
+    ]],
+    CONFIG.sandboxChatId
   );
 }
 

@@ -36,12 +36,17 @@ export async function executeInSandbox({ language, code, timeout = 30 }: Sandbox
     const scriptFile = language === 'python' ? 'script.py' : 'script.js';
     await fs.writeFile(path.join(runDir, scriptFile), code);
 
-    // Copier le Dockerfile approprié
+    // Copier le Dockerfile approprié (playwright si le script l'utilise)
+    const usesPlaywright = language === 'python' && /from playwright|import playwright/.test(code);
+    const dockerfileName = usesPlaywright ? 'python-playwright' : (language === 'python' ? 'python' : 'nodejs');
     const dockerfileTemplate = path.join(
       process.cwd(),
       'src/sandbox/templates',
-      `${language === 'python' ? 'python' : 'nodejs'}.Dockerfile`
+      `${dockerfileName}.Dockerfile`
     );
+    if (usesPlaywright) {
+      console.log('[Sandbox] Playwright détecté — utilisation de l\'image playwright');
+    }
     await fs.copyFile(dockerfileTemplate, path.join(runDir, 'Dockerfile'));
 
     // Copier les helpers Python dans le build context

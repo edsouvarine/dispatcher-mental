@@ -13,8 +13,9 @@ import { getRecentFragments } from '../db/fragments.js';
 import { selectModel } from './model-router.js';
 import { saveSandboxSession } from '../db/sandbox-sessions.js';
 import { sendSandboxPausePrompt } from '../telegram/inline-buttons.js';
+import { CONFIG } from '../config/index.js';
 
-const MAX_TURNS = 5;
+const MAX_TURNS = 10;
 
 export interface AgenticResult {
   reply: string;
@@ -62,7 +63,7 @@ export async function runAgenticLoop(
       maxTurns: MAX_TURNS
     }));
 
-    const response = await callLLM(messages, '', { model, taskType });
+    const response = await callLLM(messages, '', { model, taskType, maxTokens: CONFIG.agenticMaxOutputTokens });
     totalOutputTokens += response.usage?.output_tokens ?? 0;
 
     // Accumuler le texte connu de ce tour
@@ -83,15 +84,18 @@ export async function runAgenticLoop(
       break;
     }
 
-    // max_tokens sans tool_use → réponse finale tronquée
+    // max_tokens : outil tronqué (code coupé) ou pas d'outil du tout → pause sandbox
     const hasToolUseBlocks = response.content.some((b: any) => b.type === 'tool_use');
-    if (response.stop_reason === 'max_tokens' && !hasToolUseBlocks) {
+    const hasTruncatedToolUse = response.stop_reason === 'max_tokens' && hasToolUseBlocks &&
+      response.content.some((b: any) => b.type === 'tool_use' && !(b as any).input?.code);
+    if (response.stop_reason === 'max_tokens' && (!hasToolUseBlocks || hasTruncatedToolUse)) {
       const hasSandboxActions = allActions.some((a: any) => a.tool === 'execute_script');
       if (hasSandboxActions) {
         console.log(JSON.stringify({
           level: 'info',
           event: 'sandbox_paused_max_tokens',
           turn,
+          truncatedToolUse: hasTruncatedToolUse,
           totalOutputTokens
         }));
         const sessionId = saveSandboxSession({
@@ -118,8 +122,8 @@ export async function runAgenticLoop(
       // Non-sandbox : on laisse la boucle continuer jusqu'à MAX_TURNS
     }
 
-    // Le LLM veut utiliser des outils (ou max_tokens avec des tool_use partiels)
-    if (response.stop_reason === 'tool_use' || (response.stop_reason === 'max_tokens' && hasToolUseBlocks)) {
+    // Le LLM veut utiliser des outils (max_tokens avec tool_use complet géré ici)
+    if (response.stop_reason === 'tool_use' || (response.stop_reason === 'max_tokens' && hasToolUseBlocks && !hasTruncatedToolUse)) {
       const toolResults: ContentBlock[] = [];
       let stopLoop = false;
 
@@ -143,10 +147,15 @@ export async function runAgenticLoop(
           result
         });
 
+        const MAX_TOOL_RESULT_CHARS = CONFIG.contextMaxToolResultChars;
+        let resultContent = JSON.stringify(result);
+        if (resultContent.length > MAX_TOOL_RESULT_CHARS) {
+          resultContent = resultContent.substring(0, MAX_TOOL_RESULT_CHARS) + '…[tronqué]';
+        }
         toolResults.push({
           type: 'tool_result',
           tool_use_id: toolBlock.id,
-          content: JSON.stringify(result)
+          content: resultContent
         } as ContentBlock);
 
         // ask_clarification demande d'arrêter la boucle immédiatement
@@ -165,7 +174,7 @@ export async function runAgenticLoop(
           event: 'tool_result',
           turn,
           tool: toolBlock.name,
-          success: result.success
+          success: (result as any).success ?? (result as any).ready ?? true
         }));
       }
 

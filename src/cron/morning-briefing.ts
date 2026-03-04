@@ -5,12 +5,11 @@
 
 import { callLLM } from '../llm/client.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
-import { sendTodoList } from '../telegram/inline-buttons.js';
+import { sendTodoTwaButton } from '../telegram/inline-buttons.js';
 import { getGoogleEvents } from '../connectors/google-calendar.js';
 import { getGmailEmails } from '../connectors/google-mail.js';
 import { readTodos } from '../connectors/notion.js';
 import { getPendingReminders } from '../db/reminders.js';
-import { saveTodoMessage } from '../db/todo-messages.js';
 import { CONFIG } from '../config/index.js';
 import dayjs from 'dayjs';
 import 'dayjs/locale/fr.js';
@@ -134,13 +133,10 @@ export async function generateAndSendBriefing(userId: string) {
     if (textBlock) {
       await sendTelegramMessage(textBlock.text);
 
-      // Message 2 — Todo list interactive (tâches du jour + en retard)
+      // Message 2 — Todo list TWA (tâches du jour + en retard)
       const interactiveTasks = [...overdueTasks, ...todayTasks];
       if (interactiveTasks.length > 0) {
-        const sent = await sendTodoList(interactiveTasks);
-        if (sent) {
-          saveTodoMessage(sent.messageId, interactiveTasks.map(t => t.id));
-        }
+        await sendTodoTwaButton(interactiveTasks);
       }
 
       console.log(JSON.stringify({

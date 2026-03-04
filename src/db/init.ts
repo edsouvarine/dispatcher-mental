@@ -137,11 +137,39 @@ export function initDatabase() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_twa_tokens_expires ON twa_tokens(expires_at);
+
+    CREATE TABLE IF NOT EXISTS twa_task_tokens (
+      id TEXT PRIMARY KEY,
+      task_ids_json TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_twa_task_tokens_expires ON twa_task_tokens(expires_at);
+
+    CREATE TABLE IF NOT EXISTS notion_containers (
+      domain TEXT PRIMARY KEY,
+      page_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS sandbox_results (
+      id TEXT PRIMARY KEY,
+      description TEXT NOT NULL,
+      output TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL
+    );
   `);
 
   // Migration : ajouter notion_page_id si absent
   try {
     db.exec(`ALTER TABLE projects ADD COLUMN notion_page_id TEXT;`);
+  } catch (_) { /* colonne déjà présente */ }
+
+  // Migration : ajouter notion_section_ids si absent
+  try {
+    db.exec(`ALTER TABLE projects ADD COLUMN notion_section_ids TEXT;`);
   } catch (_) { /* colonne déjà présente */ }
 
   // Migration : ajouter embedding aux fragments si absent

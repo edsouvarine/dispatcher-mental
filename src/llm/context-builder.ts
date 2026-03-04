@@ -1,12 +1,13 @@
 import { getRecentFragments, getAllFragmentsToday, findSimilarFragments } from '../db/fragments.js';
 import { getActiveProjects } from '../db/projects.js';
+import { CONFIG } from '../config/index.js';
 import { getPendingRemindersForUser } from '../db/reminders.js';
 import { getSummaries } from '../db/summaries.js';
 import { getPendingClarification, resolveClarification } from '../db/clarifications.js';
 import { getEmbedding } from '../connectors/ollama.js';
 
 export async function buildContext(userId, messageText?: string): Promise<string> {
-  const fragments = getRecentFragments(userId, 15);
+  const fragments = getRecentFragments(userId, CONFIG.contextMaxFragments);
   const projects = getActiveProjects();
   const reminders = getPendingRemindersForUser(userId);
 
@@ -69,7 +70,7 @@ ${weeklySummaries.length > 0
 ${fragments.reverse().map(f => {
   const actions = f.actions_taken ? JSON.parse(f.actions_taken) : [];
   const actionSummary = actions.map(a => `${a.tool}(${JSON.stringify(a.params).substring(0, 80)})`).join(', ');
-  return `- [${f.created_at}] "${f.message_text}" → ${actionSummary || 'aucune action'}${f.linked_project ? ` [Projet: ${f.linked_project}]` : ''}`;
+  return `- [${f.created_at}] "${f.message_text.substring(0, CONFIG.contextMaxMessageChars)}" → ${actionSummary || 'aucune action'}${f.linked_project ? ` [Projet: ${f.linked_project}]` : ''}`;
 }).join('\n') || 'Aucune interaction récente.'}${semanticContext}
 
 ### Projets actifs

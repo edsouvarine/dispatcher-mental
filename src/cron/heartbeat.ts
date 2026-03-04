@@ -6,6 +6,7 @@ import { getSummaries } from '../db/summaries.js';
 import { canSendAlert, logAlert, cleanOldAlerts } from '../db/heartbeat-log.js';
 import { callLLM } from '../llm/client.js';
 import { sendTelegramMessage } from '../telegram/sender.js';
+import { CONFIG } from '../config/index.js';
 
 const HEARTBEAT_INTERVAL = 60 * 60 * 1000; // 1 heure
 const ACTIVE_HOURS_START = 8;
@@ -172,7 +173,7 @@ Si rien à signaler :
 RIEN`;
 
     const response = await callLLM(prompt, '', {
-      model: 'claude-haiku-4-5-20251001',
+      model: CONFIG.dispatcherModel,
       maxTokens: 200,
       tools: [],
       systemPrompt: 'Tu analyses des patterns d\'activité. Sois très sélectif : ne signale que ce qui est vraiment utile. Préfère RIEN au spam.'

@@ -5,13 +5,17 @@ dotenvConfig();
 
 const envSchema = z.object({
   // LLM
+  LLM_PROVIDER: z.enum(['anthropic', 'kimi']).default('anthropic'),
   DISPATCHER_MODEL: z.string().default('claude-haiku-4-5-20251001'),
   REDACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
-  ANTHROPIC_API_KEY: z.string().min(1, 'ANTHROPIC_API_KEY requise'),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  KIMI_API_KEY: z.string().optional(),
+  KIMI_BASE_URL: z.string().default('https://api.moonshot.ai/v1'),
 
   // Telegram
   TELEGRAM_BOT_TOKEN: z.string().min(1, 'TELEGRAM_BOT_TOKEN requis'),
   TELEGRAM_CHAT_ID: z.string().min(1, 'TELEGRAM_CHAT_ID requis'),
+  SANDBOX_CHAT_ID: z.string().optional(), // Chat dédié sandbox (fallback: TELEGRAM_CHAT_ID)
 
   // Airtable
   AIRTABLE_API_KEY: z.string().min(1, 'AIRTABLE_API_KEY requise'),
@@ -88,6 +92,37 @@ export const CONFIG = {
   get redactionModel() { return rawConfig.REDACTION_MODEL; },
   get telegramBotToken() { return rawConfig.TELEGRAM_BOT_TOKEN; },
   get telegramChatId() { return rawConfig.TELEGRAM_CHAT_ID; },
+  get sandboxChatId() { return rawConfig.SANDBOX_CHAT_ID || rawConfig.TELEGRAM_CHAT_ID; },
+  get llmProvider() { return rawConfig.LLM_PROVIDER; },
+  get kimiApiKey() { return rawConfig.KIMI_API_KEY; },
+  get kimiBaseUrl() { return rawConfig.KIMI_BASE_URL; },
+
+  // Limites contextuelles selon le modèle
+  // moonshot-v1-8k est le seul modèle à fenêtre réduite — on économise les tokens
+  // kimi-k2.5 et Claude ont des fenêtres larges (128k+) → on ouvre les vannes
+  get isSmallContextModel() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k';
+  },
+  get contextMaxFragments() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k' ? 8 : 15;
+  },
+  get contextMaxToolResultChars() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k' ? 2500 : 50000;
+  },
+  get contextMaxMessageChars() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k' ? 120 : 500;
+  },
+  get contextMaxTasksRead() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k' ? 8 : 15;
+  },
+  get contextMaxTaskContenu() {
+    return rawConfig.DISPATCHER_MODEL === 'moonshot-v1-8k' ? 80 : 200;
+  },
+  // Max output tokens : kimi-k2.5 supporte 32k, Claude/moonshot-v1-8k → 8192
+  get agenticMaxOutputTokens() {
+    if (rawConfig.DISPATCHER_MODEL === 'kimi-k2.5') return 32000;
+    return 8192;
+  },
 };
 
 export type Config = z.infer<typeof envSchema>;

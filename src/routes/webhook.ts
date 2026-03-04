@@ -2,19 +2,20 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { buildContext } from '../llm/context-builder.js';
 import { runAgenticLoop } from '../llm/agentic-loop.js';
-import { saveFragment, saveEmbedding } from '../db/fragments.js';
-import { answerCallbackQuery, sendSandboxPausePrompt, sendWithButtons, editTodoMessage, sendTodoList, sendIdeaButtons, sendTaskButtons } from '../telegram/inline-buttons.js';
+import { saveFragment } from '../db/fragments.js';
+import { answerCallbackQuery, sendSandboxPausePrompt, sendWithButtons, sendIdeaButtons, sendTaskButtons } from '../telegram/inline-buttons.js';
 import { getTwaToken, markTwaTokenUsed, deleteTwaToken } from '../db/twa-tokens.js';
 import { createGmailDraft } from '../connectors/google-mail.js';
 import { getActiveProjects } from '../db/projects.js';
 import { triggerMailSend, triggerRdvCreate, deleteRecord } from '../connectors/airtable.js';
-import { getEmbedding } from '../connectors/ollama.js';
-import { sendTelegramMessage } from '../telegram/sender.js';
+import { getSandboxResult } from '../db/sandbox-results.js';
+import { appendToProjectPage } from '../connectors/notion.js';
+import { sendTelegramMessage, sendSandboxMessage } from '../telegram/sender.js';
 import { transcribePhotoFromTelegram } from '../telegram/vision.js';
 import { getSandboxSession, updateSandboxSessionStatus, updateSandboxSessionForResume } from '../db/sandbox-sessions.js';
-import { getTodoMessageByTaskId, saveTodoMessage } from '../db/todo-messages.js';
-import { getTodoById, updateTodo, readTodos, archiveNotionPage } from '../connectors/notion.js';
+import { readTodos, archiveNotionPage } from '../connectors/notion.js';
 import { callLLM } from '../llm/client.js';
+import { CONFIG } from '../config/index.js';
 import type { Domain } from '../types/index.js';
 
 const router = Router();
@@ -173,50 +174,6 @@ router.post('/callback', async (req, res, next) => {
     }));
 
     switch (action) {
-      case 'confirm_link': {
-        // L'utilisateur confirme la liaison à un projet
-        const projectSlug = args[0];
-        const projects = getActiveProjects();
-        const project = projects.find(p =>
-          p.name.toLowerCase().replace(/\s+/g, '-') === projectSlug
-        );
-        const projectName = project?.name || projectSlug;
-
-        await answerCallbackQuery(callback_query_id, `✅ Lié à "${projectName}"`);
-        res.json({ success: true, action: 'link_confirmed', project: projectName });
-        break;
-      }
-
-      case 'cancel_link': {
-        await answerCallbackQuery(callback_query_id, '❌ Liaison annulée');
-        res.json({ success: true, action: 'link_cancelled' });
-        break;
-      }
-
-      case 'confirm_project': {
-        // L'utilisateur confirme la création d'un projet
-        const [projectSlug, domain] = args;
-        const projectName = projectSlug.replace(/-/g, ' ');
-
-        // Exécuter la création via boucle agentic
-        const context = await buildContext(userId);
-        const result = await runAgenticLoop(
-          `Crée un projet ${domain} : ${projectName}`,
-          context,
-          userId
-        );
-
-        await answerCallbackQuery(callback_query_id, `📁 Projet "${projectName}" créé`);
-        res.json({ success: true, action: 'project_created', reply: result.reply });
-        break;
-      }
-
-      case 'cancel_project': {
-        await answerCallbackQuery(callback_query_id, '❌ Création annulée');
-        res.json({ success: true, action: 'project_cancelled' });
-        break;
-      }
-
       case 'confirm_mail': {
         // L'utilisateur valide l'envoi du brouillon mail
         const recordId = args[0];
@@ -309,64 +266,30 @@ router.post('/callback', async (req, res, next) => {
         break;
       }
 
-      case 'task_urgent': {
-        const notionId = args[0];
-        if (notionId) await updateTodo(notionId, { statut: 'Prioritaire' });
-        await answerCallbackQuery(callback_query_id, '⚡ Marquée prioritaire !');
-        res.json({ success: true, action: 'task_urgent_set' });
+      case 'sandbox_save_to_project': {
+        const [projectIdStr, jobId] = args;
+        const sandboxResult = getSandboxResult(jobId);
+        if (!sandboxResult) {
+          await answerCallbackQuery(callback_query_id, '❌ Résultat expiré (24h)');
+          return res.json({ success: false, error: 'Résultat sandbox expiré' });
+        }
+        const projects = getActiveProjects() as any[];
+        const project = projects.find(p => String(p.id) === projectIdStr);
+        if (!project?.notion_page_id) {
+          await answerCallbackQuery(callback_query_id, '❌ Projet sans page Notion');
+          return res.json({ success: false, error: 'Page Notion non trouvée pour ce projet' });
+        }
+        const content = `Mission sandbox \`${jobId}\` — ${sandboxResult.description}\n\n${sandboxResult.output.substring(0, 2000)}`;
+        await appendToProjectPage(project.notion_page_id, content, 'journal');
+        await answerCallbackQuery(callback_query_id, `✅ Sauvegardé dans "${project.name}"`);
+        await sendSandboxMessage(`📋 Résultat sandbox sauvegardé dans *${project.name}* (section Journal)`);
+        res.json({ success: true, action: 'sandbox_saved', project: project.name });
         break;
       }
 
-      case 'task_schedule': {
-        const notionId = args[0];
-        await answerCallbackQuery(callback_query_id, '📅 Quelle date ?');
-        // Envoyer un prompt pour que l'utilisateur réponde avec la date
-        // Le dispatcher aura le contexte via les fragments récents
-        await sendTelegramMessage(
-          `📅 Pour quelle date cette tâche ?\n_Réponds directement (ex : "lundi", "demain", "3 mars")_`,
-        );
-        res.json({ success: true, action: 'task_schedule_prompted', notionId });
-        break;
-      }
-
-      case 'todo_toggle': {
-        const taskId = args[0];
-        if (!taskId) {
-          await answerCallbackQuery(callback_query_id, '❌ ID tâche manquant');
-          return res.json({ success: false });
-        }
-
-        // Retrouver le message Telegram contenant cette tâche
-        const todoMsg = getTodoMessageByTaskId(taskId);
-        if (!todoMsg) {
-          await answerCallbackQuery(callback_query_id, '❌ Message introuvable');
-          return res.json({ success: false });
-        }
-
-        // Statut actuel de la tâche dans Notion
-        const currentTask = await getTodoById(taskId);
-        if (!currentTask) {
-          await answerCallbackQuery(callback_query_id, '❌ Tâche introuvable dans Notion');
-          return res.json({ success: false });
-        }
-
-        // Toggle : pending → Archivé, Archivé → À faire
-        const wasDone = currentTask.statut === 'Archivé';
-        const newStatus = wasDone ? 'À faire' : 'Archivé';
-        await updateTodo(taskId, { statut: newStatus });
-
-        // Recharger toutes les tâches du message pour avoir l'état à jour
-        const updatedTasks = await Promise.all(
-          todoMsg.taskIds.map(id => getTodoById(id))
-        );
-        const validTasks = updatedTasks.filter((t): t is NonNullable<typeof t> => t !== null);
-
-        // Mettre à jour les boutons en place (☐ ↔ ☑)
-        await editTodoMessage(todoMsg.telegramMessageId, validTasks);
-
-        // Répondre silencieusement
-        await answerCallbackQuery(callback_query_id, wasDone ? '↩ Remise à faire' : '✅ Archivée !');
-        res.json({ success: true, action: 'todo_toggled', newStatus });
+      case 'sandbox_discard': {
+        await answerCallbackQuery(callback_query_id, '✖ Non sauvegardé');
+        res.json({ success: true, action: 'sandbox_discarded' });
         break;
       }
 
@@ -388,13 +311,25 @@ router.post('/callback', async (req, res, next) => {
             const messages = JSON.parse(session.messagesJson);
             const partialResponse = JSON.parse(session.partialResponseJson);
 
-            // Ajouter la réponse partielle + instruction de continuation
+            // Si la réponse partielle contient des tool_use sans résultat (tronqués),
+            // ajouter des tool_result vides pour satisfaire l'API Anthropic
+            const toolUseBlocks = partialResponse.filter((b: any) => b.type === 'tool_use');
+            const toolResultBlocks = toolUseBlocks.map((b: any) => ({
+              type: 'tool_result',
+              tool_use_id: b.id,
+              content: '[Réponse tronquée — continuation demandée]',
+              is_error: false,
+            }));
+
             messages.push({ role: 'assistant', content: partialResponse });
-            messages.push({ role: 'user', content: 'Continue ta réponse depuis là où tu t\'es arrêté.' });
+            if (toolResultBlocks.length > 0) {
+              messages.push({ role: 'user', content: toolResultBlocks });
+            }
+            messages.push({ role: 'user', content: 'Continue la mission depuis là où tu t\'es arrêté. Génère le script complet pour remplir le CERFA.' });
 
             const response = await callLLM(messages, '', {
               model: session.model,
-              maxTokens: 2048,
+              maxTokens: CONFIG.agenticMaxOutputTokens,
               taskType: session.taskType,
             });
 
@@ -413,11 +348,11 @@ router.post('/callback', async (req, res, next) => {
               await sendSandboxPausePrompt(sessionId, newTotalTokens);
             } else {
               updateSandboxSessionStatus(sessionId, 'completed');
-              await sendTelegramMessage(reply || '✅ Réponse complète.');
+              await sendSandboxMessage(reply || '✅ Réponse complète.');
             }
           } catch (err: any) {
             console.error('[sandbox-resume] Error:', err.message);
-            await sendTelegramMessage(`❌ Erreur lors de la reprise sandbox : ${err.message}`);
+            await sendSandboxMessage(`❌ Erreur lors de la reprise sandbox : ${err.message}`);
           }
         });
         break;
@@ -427,7 +362,7 @@ router.post('/callback', async (req, res, next) => {
         const sessionId = args[0];
         if (sessionId) updateSandboxSessionStatus(sessionId, 'stopped');
         await answerCallbackQuery(callback_query_id, '⏹ Analyse arrêtée');
-        await sendTelegramMessage('⏹ Analyse sandbox arrêtée.');
+        await sendSandboxMessage('⏹ Analyse sandbox arrêtée.');
         res.json({ success: true, action: 'sandbox_stopped' });
         break;
       }
@@ -505,18 +440,16 @@ async function sendContextualButtons(actions: any[]): Promise<void> {
   }
 }
 
-// GET /webhook/todos - Envoie la liste interactive des tâches à la demande
+// GET /webhook/todos - Envoie le bouton TWA de la todo list à la demande
 router.get('/todos', async (_req, res, next) => {
   try {
+    const { sendTodoTwaButton } = await import('../telegram/inline-buttons.js');
     const todos = await readTodos({ filter: 'pending', limit: 10 });
     if (todos.length === 0) {
       return res.json({ success: true, message: 'Aucune tâche en cours' });
     }
-    const sent = await sendTodoList(todos);
-    if (sent) {
-      saveTodoMessage(sent.messageId, todos.map(t => t.id));
-    }
-    res.json({ success: true, count: todos.length, messageId: sent?.messageId });
+    await sendTodoTwaButton(todos);
+    res.json({ success: true, count: todos.length });
   } catch (error) {
     next(error);
   }

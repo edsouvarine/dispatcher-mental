@@ -269,7 +269,7 @@ export const tools = [
   },
   {
     name: "execute_script",
-    description: "Créer et exécuter un script Python ou JavaScript dans un environnement sécurisé (sandbox Docker). Utilise ce tool pour : analyses de données complexes, exports personnalisés, croisements d'informations, rapports sur mesure, statistiques. Le script a accès en lecture seule à Airtable et SQLite. Timeout max 120s.",
+    description: "Créer et exécuter un script Python ou JavaScript dans un environnement sécurisé (sandbox Docker). Utilise ce tool pour : analyses de données complexes, exports personnalisés, croisements d'informations, rapports sur mesure, statistiques, web scraping. Le script a accès en lecture seule à Airtable et SQLite. Pour du web scraping sur des sites JavaScript (ex: Airbnb), utiliser Playwright Python : 'from playwright.sync_api import sync_playwright' — Chromium est disponible automatiquement, aucune installation requise. Timeout max 120s.",
     input_schema: {
       type: "object",
       properties: {
@@ -292,10 +292,43 @@ export const tools = [
         },
         timeout_seconds: {
           type: "integer",
-          description: "Timeout en secondes (défaut 30, max 120)"
+          description: "Timeout en secondes (défaut 60, max 120)"
+        },
+        background: {
+          type: "boolean",
+          description: "Si true, le script tourne en arrière-plan sans bloquer le dispatcher. Le résultat est envoyé dans le groupe sandbox Telegram quand c'est fini. Utiliser pour les missions longues (scraping, exports lourds, Playwright). Ne pas utiliser si tu as besoin du résultat pour la suite du raisonnement."
         }
       },
       required: ["language", "code", "description"]
+    }
+  },
+  {
+    name: "check_sandbox_requirements",
+    description: "Analyser les prérequis d'une mission sandbox AVANT de la lancer. Vérifie que les packages Python, sources de données et variables d'environnement nécessaires sont disponibles. Si quelque chose manque, envoie un message Telegram à l'utilisateur pour demander les éléments manquants et bloque la mission. À utiliser systématiquement avant execute_script pour toute mission non triviale.",
+    input_schema: {
+      type: "object",
+      properties: {
+        mission: {
+          type: "string",
+          description: "Description claire de la mission à accomplir"
+        },
+        required_packages: {
+          type: "array",
+          items: { type: "string" },
+          description: "Packages Python/Node nécessaires. Ex: ['playwright', 'pandas', 'opencv-python', 'pillow']"
+        },
+        required_data: {
+          type: "array",
+          items: { type: "string" },
+          description: "Sources de données nécessaires. Valeurs possibles: 'airtable', 'sqlite', 'notion_todo', 'notion_inbox', 'notion_idees'"
+        },
+        required_secrets: {
+          type: "array",
+          items: { type: "string" },
+          description: "Variables d'environnement / API keys nécessaires. Ex: ['GOOGLE_MAPS_API_KEY', 'OPENAI_API_KEY', 'AWS_ACCESS_KEY']"
+        }
+      },
+      required: ["mission"]
     }
   },
   {
@@ -445,6 +478,59 @@ export const mcpTools = [
         }
       },
       required: ["query"]
+    }
+  },
+  {
+    name: "fill_pdf_form",
+    description: "Remplir un formulaire PDF (CERFA ou autre) avec des données Notion. Télécharge le PDF depuis Notion, mappe intelligemment les données sur les champs, génère le PDF rempli. Outil optimisé pour les CERFA administratifs français.",
+    input_schema: {
+      type: "object",
+      properties: {
+        pdf_notion_block_id: {
+          type: "string",
+          description: "ID du block Notion contenant le fichier PDF source"
+        },
+        data_notion_page_id: {
+          type: "string",
+          description: "ID de la page Notion contenant les données à injecter"
+        },
+        output_path: {
+          type: "string",
+          description: "Chemin de sortie du PDF rempli (ex: /tmp/cerfa_rempli.pdf)"
+        },
+        context: {
+          type: "string",
+          description: "Contexte supplémentaire pour guider le remplissage (ex: 'demande APA pour personne âgée dépendante')"
+        }
+      },
+      required: ["pdf_notion_block_id", "data_notion_page_id", "output_path"]
+    }
+  },
+  {
+    name: "list_scripts",
+    description: "Lister les scripts Python/JS sauvegardés dans la bibliothèque sandbox (via save_as). Permet de réutiliser des scripts existants sans les réécrire.",
+    input_schema: {
+      type: "object",
+      properties: {},
+      required: []
+    }
+  },
+  {
+    name: "run_script",
+    description: "Exécuter un script sauvegardé dans la bibliothèque sandbox par son nom. Économise des tokens en réutilisant un script existant plutôt que de le réécrire.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description: "Nom du script à exécuter (tel que sauvegardé avec save_as)"
+        },
+        env_overrides: {
+          type: "object",
+          description: "Variables d'environnement supplémentaires à passer au script (optionnel)"
+        }
+      },
+      required: ["name"]
     }
   },
   {

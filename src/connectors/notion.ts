@@ -357,46 +357,48 @@ export async function createProjectPage({
 
   const emoji = domain === 'pro' ? '💼' : '🏠';
   const today = new Date().toLocaleDateString('fr-FR');
-  const keywordsText = keywords && keywords.length > 0 ? `🏷️ ${keywords.join(', ')}` : '';
+  const keywordsStr = keywords?.length ? keywords.join(', ') : '';
+
+  // Sections nommées comme toggles — leurs IDs seront récupérés après création
+  const SECTION_LABELS: Record<string, string> = {
+    actions:   '🎯 En cours',
+    notes:     '📝 Notes',
+    journal:   '📅 Journal',
+    resources: '🔗 Ressources',
+  };
 
   const children: any[] = [
-    ...(description ? [{
-      object: 'block',
-      type: 'callout',
+    // Contexte (callout)
+    {
+      object: 'block', type: 'callout',
       callout: {
-        rich_text: [{ type: 'text', text: { content: description } }],
+        rich_text: [{ type: 'text', text: { content: description || `Projet ${domain} — ${name}` } }],
         icon: { type: 'emoji', emoji: '📋' }
       }
-    }] : []),
+    },
+    // Métadonnées
     {
-      object: 'block',
-      type: 'paragraph',
+      object: 'block', type: 'paragraph',
       paragraph: {
-        rich_text: [
-          { type: 'text', text: { content: `🏷️ Domaine: ${domain} | 📅 Créé le: ${today}${keywordsText ? ' | ' + keywordsText : ''}` } }
-        ]
+        rich_text: [{ type: 'text', text: {
+          content: `${emoji} ${domain.toUpperCase()} · 📅 ${today}${keywordsStr ? ' · 🏷️ ' + keywordsStr : ''}`
+        }, annotations: { color: 'gray' } }]
       }
     },
     { object: 'block', type: 'divider', divider: {} },
-    {
-      object: 'block',
-      type: 'heading_2',
-      heading_2: { rich_text: [{ type: 'text', text: { content: '📝 Notes & Actions' } }] }
-    },
-    { object: 'block', type: 'paragraph', paragraph: { rich_text: [] } },
-    { object: 'block', type: 'divider', divider: {} },
-    {
-      object: 'block',
-      type: 'heading_2',
-      heading_2: { rich_text: [{ type: 'text', text: { content: '📅 Historique' } }] }
-    },
-    { object: 'block', type: 'paragraph', paragraph: { rich_text: [] } }
+    // 4 sections en toggle
+    ...Object.values(SECTION_LABELS).map(label => ({
+      object: 'block', type: 'toggle',
+      toggle: {
+        rich_text: [{ type: 'text', text: { content: label }, annotations: { bold: true } }],
+        children: [{ object: 'block', type: 'paragraph', paragraph: { rich_text: [] } }]
+      }
+    }))
   ];
 
-  // Parent = page INBOX par défaut (configurable via NOTION_PROJECTS_PARENT_ID)
-  const parentPageId = CONFIG.NOTION_PROJECTS_PARENT_ID || '308f469c-7352-8088-bf5b-ceb6666992b5';
-
   try {
+    const parentPageId = await getOrCreateProjectContainer(domain);
+
     const response = await fetch(`${NOTION_API_BASE}/pages`, {
       method: 'POST',
       headers: {
@@ -407,9 +409,7 @@ export async function createProjectPage({
       body: JSON.stringify({
         parent: { type: 'page_id', page_id: parentPageId },
         icon: { type: 'emoji', emoji },
-        properties: {
-          title: [{ type: 'text', text: { content: name } }]
-        },
+        properties: { title: [{ type: 'text', text: { content: name } }] },
         children
       })
     });
@@ -421,6 +421,30 @@ export async function createProjectPage({
 
     const data = await response.json() as { id: string; url: string };
     console.log(`[NOTION] Project page created: "${name}" → ${data.id}`);
+
+    // Récupérer les IDs des toggles pour pouvoir y appender ensuite
+    try {
+      await new Promise(r => setTimeout(r, 500)); // laisser Notion indexer
+      const blocksResp = await fetch(`${NOTION_API_BASE}/blocks/${data.id}/children`, {
+        headers: { 'Authorization': `Bearer ${CONFIG.notionApiKey}`, 'Notion-Version': '2022-06-28' }
+      });
+      if (blocksResp.ok) {
+        const blocksData = await blocksResp.json() as { results: any[] };
+        const toggles = blocksData.results.filter(b => b.type === 'toggle');
+        const sectionIds: Record<string, string> = {};
+        const sectionKeys = Object.keys(SECTION_LABELS);
+        toggles.forEach((t, i) => {
+          if (sectionKeys[i]) sectionIds[sectionKeys[i]] = t.id;
+        });
+        if (Object.keys(sectionIds).length > 0) {
+          updateProjectSectionIds(data.id, sectionIds);
+          console.log(`[NOTION] Section IDs saved for "${name}":`, sectionIds);
+        }
+      }
+    } catch (e: any) {
+      console.warn('[NOTION] Could not fetch section block IDs:', e.message);
+    }
+
     return { success: true, id: data.id, url: data.url };
   } catch (err: any) {
     console.error(`[NOTION] createProjectPage error: ${err.message}`);
@@ -559,34 +583,49 @@ export async function findPageByName(name: string): Promise<{
 export async function appendToProjectPage(
   pageId: string,
   content: string,
-  type: 'note' | 'action' | 'info' = 'note'
+  section: 'notes' | 'actions' | 'journal' | 'resources' | 'note' | 'action' | 'info' = 'journal'
 ): Promise<{ success: boolean; error?: string }> {
+  // Normaliser les anciens types
+  const sectionMap: Record<string, 'notes' | 'actions' | 'journal' | 'resources'> = {
+    note: 'notes', action: 'actions', info: 'notes'
+  };
+  const normalizedSection = (sectionMap[section] ?? section) as 'notes' | 'actions' | 'journal' | 'resources';
   if (!CONFIG.notionApiKey) return { success: false, error: 'Notion non configuré' };
 
   const now = new Date().toLocaleString('fr-FR', {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit'
   });
-  const emoji = type === 'action' ? '⚡' : type === 'info' ? 'ℹ️' : '📝';
+  const sectionEmoji: Record<string, string> = {
+    actions: '⚡', notes: '📝', journal: '📅', resources: '🔗'
+  };
+  const emoji = sectionEmoji[normalizedSection] || '📝';
   const fullText = `${emoji} [${now}] ${content}`;
 
+  // Choisir le bloc cible : toggle de la section si connu, sinon fin de page
+  let targetBlockId = pageId;
   try {
-    const response = await fetch(`${NOTION_API_BASE}/blocks/${pageId}/children`, {
+    const project = getProjectByNotionId(pageId);
+    if (project?.notion_section_ids) {
+      const sectionIds = JSON.parse(project.notion_section_ids);
+      if (sectionIds[normalizedSection]) targetBlockId = sectionIds[normalizedSection];
+    }
+  } catch (_) {}
+
+  const blockType = normalizedSection === 'actions' ? 'to_do' : 'bulleted_list_item';
+  const blockContent = blockType === 'to_do'
+    ? { to_do: { rich_text: [{ type: 'text', text: { content: fullText } }], checked: false } }
+    : { bulleted_list_item: { rich_text: [{ type: 'text', text: { content: fullText } }] } };
+
+  try {
+    const response = await fetch(`${NOTION_API_BASE}/blocks/${targetBlockId}/children`, {
       method: 'PATCH',
       headers: {
         'Authorization': `Bearer ${CONFIG.notionApiKey}`,
         'Notion-Version': '2022-06-28',
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        children: [{
-          object: 'block',
-          type: 'bulleted_list_item',
-          bulleted_list_item: {
-            rich_text: [{ type: 'text', text: { content: fullText } }]
-          }
-        }]
-      })
+      body: JSON.stringify({ children: [{ object: 'block', type: blockType, ...blockContent }] })
     });
 
     if (!response.ok) {
@@ -604,6 +643,49 @@ export async function appendToProjectPage(
 // ==================== MODE RÉEL (API NOTION) ====================
 
 const NOTION_API_BASE = 'https://api.notion.com/v1';
+
+import { getNotionContainer, setNotionContainer, updateProjectSectionIds, getProjectByNotionId } from '../db/projects.js';
+
+/**
+ * Retourne l'ID de la page conteneur Pro ou Perso.
+ * La crée automatiquement sous INBOX si elle n'existe pas encore.
+ */
+async function getOrCreateProjectContainer(domain: 'pro' | 'perso'): Promise<string> {
+  // 1. Cache SQLite
+  const cached = getNotionContainer(domain);
+  if (cached) return cached;
+
+  const emoji = domain === 'pro' ? '💼' : '🏠';
+  const label = domain === 'pro' ? 'Projets Pro' : 'Projets Perso';
+  const parentPageId = CONFIG.NOTION_PROJECTS_PARENT_ID || '308f469c-7352-8088-bf5b-ceb6666992b5';
+
+  const response = await fetch(`${NOTION_API_BASE}/pages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${CONFIG.notionApiKey}`,
+      'Notion-Version': '2022-06-28',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      parent: { type: 'page_id', page_id: parentPageId },
+      icon: { type: 'emoji', emoji },
+      properties: { title: [{ type: 'text', text: { content: label } }] },
+      children: [{
+        object: 'block', type: 'callout',
+        callout: {
+          rich_text: [{ type: 'text', text: { content: `Conteneur des projets ${domain}. Créé automatiquement par le Dispatcher.` } }],
+          icon: { type: 'emoji', emoji }
+        }
+      }]
+    })
+  });
+
+  if (!response.ok) throw new Error(`Notion container creation error: ${response.status}`);
+  const data = await response.json() as { id: string };
+  setNotionContainer(domain, data.id);
+  console.log(`[NOTION] Container "${label}" créé → ${data.id}`);
+  return data.id;
+}
 
 async function addToNotionReal({
   database,
@@ -643,6 +725,16 @@ async function addToNotionReal({
     properties['Statut'] = { select: { name: statutMap[priority] || 'idée' } };
   }
 
+  // Corps de la page si contenu fourni (paragraphes de 2000 chars max)
+  const children: any[] = [];
+  if (content) {
+    const chunks = content.match(/.{1,2000}/gs) || [];
+    chunks.forEach(chunk => children.push({
+      object: 'block', type: 'paragraph',
+      paragraph: { rich_text: [{ type: 'text', text: { content: chunk } }] }
+    }));
+  }
+
   const response = await fetch(`${NOTION_API_BASE}/pages`, {
     method: 'POST',
     headers: {
@@ -652,7 +744,8 @@ async function addToNotionReal({
     },
     body: JSON.stringify({
       parent: { database_id: dbId },
-      properties
+      properties,
+      ...(children.length > 0 ? { children } : {})
     })
   });
 
@@ -662,12 +755,8 @@ async function addToNotionReal({
   }
 
   const data = await response.json() as { id: string; url: string };
-  
-  return {
-    success: true,
-    id: data.id,
-    url: data.url
-  };
+
+  return { success: true, id: data.id, url: data.url };
 }
 
 async function searchNotionReal({

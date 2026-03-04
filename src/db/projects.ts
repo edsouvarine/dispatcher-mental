@@ -32,10 +32,27 @@ export function updateProjectNotionId(name: string, notionPageId: string) {
 
 export function getProjectByName(name) {
   const db = getDb();
-  
-  const stmt = db.prepare(`
-    SELECT * FROM projects WHERE name = ?
-  `);
-  
-  return stmt.get(name);
+  return db.prepare(`SELECT * FROM projects WHERE name = ?`).get(name);
+}
+
+export function getProjectByNotionId(notionPageId: string) {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM projects WHERE notion_page_id = ?`).get(notionPageId) as any;
+}
+
+export function updateProjectSectionIds(notionPageId: string, sectionIds: Record<string, string>): void {
+  const db = getDb();
+  db.prepare(`UPDATE projects SET notion_section_ids = ? WHERE notion_page_id = ?`)
+    .run(JSON.stringify(sectionIds), notionPageId);
+}
+
+export function getNotionContainer(domain: 'pro' | 'perso'): string | null {
+  const db = getDb();
+  const row = db.prepare(`SELECT page_id FROM notion_containers WHERE domain = ?`).get(domain) as any;
+  return row?.page_id ?? null;
+}
+
+export function setNotionContainer(domain: 'pro' | 'perso', pageId: string): void {
+  const db = getDb();
+  db.prepare(`INSERT OR REPLACE INTO notion_containers (domain, page_id) VALUES (?, ?)`).run(domain, pageId);
 }
